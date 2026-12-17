@@ -43,28 +43,28 @@ class Config:
         
         # 检查AI API配置
         if not cls.OPENAI_API_KEY:
-            issues.append("❌ OPENAI_API_KEY 未配置，AI功能将不可用")
+            issues.append("OPENAI_API_KEY 未配置，AI功能将不可用")
         
         if not cls.OPENAI_API_BASE:
-            issues.append("❌ OPENAI_API_BASE 未配置")
+            issues.append("OPENAI_API_BASE 未配置")
         
         if cls.OPENAI_REQUEST_TIMEOUT < 10:
-            issues.append("⚠️  OPENAI_REQUEST_TIMEOUT 过短 (<10s)，可能导致API请求超时")
+            issues.append("OPENAI_REQUEST_TIMEOUT 过短 (<10s)，可能导致API请求超时")
         
         if cls.MAX_FILE_SIZE_MB < 1:
-            issues.append("❌ MAX_FILE_SIZE_MB 配置无效")
+            issues.append("MAX_FILE_SIZE_MB 配置无效")
         
         if cls.DEFAULT_CONTEXT_BUDGET < 1000:
-            issues.append("⚠️  DEFAULT_CONTEXT_BUDGET 过小，可能导致聊天样本过短")
+            issues.append("DEFAULT_CONTEXT_BUDGET 过小，可能导致聊天样本过短")
 
         if cls.DEFAULT_OUTPUT_TOKENS < 256:
-            issues.append("⚠️  DEFAULT_OUTPUT_TOKENS 过小，可能影响AI总结效果")
+            issues.append("DEFAULT_OUTPUT_TOKENS 过小，可能影响AI总结效果")
 
         if cls.DEFAULT_TEMPERATURE < 0 or cls.DEFAULT_TEMPERATURE > 2:
-            issues.append("❌ OPENAI_TEMPERATURE 必须在 0-2 之间")
+            issues.append("OPENAI_TEMPERATURE 必须在 0-2 之间")
 
         if cls.DEFAULT_TOP_P < 0 or cls.DEFAULT_TOP_P > 1:
-            issues.append("❌ OPENAI_TOP_P 必须在 0-1 之间")
+            issues.append("OPENAI_TOP_P 必须在 0-1 之间")
         
         return issues
     
@@ -72,7 +72,7 @@ class Config:
     def print_config_status(cls):
         """打印配置状态"""
         print("\n" + "="*50)
-        print("📋 应用配置状态")
+        print("应用配置状态")
         print("="*50)
         print(f"Flask: {cls.HOST}:{cls.PORT} (DEBUG={cls.DEBUG})")
         print(f"OpenAI API: {cls.OPENAI_API_BASE}")
@@ -87,11 +87,11 @@ class Config:
         # 验证并显示问题
         issues = cls.validate_config()
         if issues:
-            print("\n⚠️  配置问题:")
+            print("\n配置问题:")
             for issue in issues:
                 print(f"   {issue}")
         else:
-            print("\n✅ 配置全部有效")
+            print("\n配置全部有效")
         
         print("="*50 + "\n")
 
