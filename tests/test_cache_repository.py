@@ -54,3 +54,8 @@ def test_cache_rejects_invalid_json_and_schema(tmp_path, monkeypatch):
     monkeypatch.setattr(cache, "CACHE_DIR", tmp_path)
     (tmp_path / ("a" * 24 + ".json")).write_text("{", encoding="utf-8")
     assert load_cache("a" * 24) is None
+
+    (tmp_path / ("b" * 24 + ".json")).write_text(json.dumps({
+        "schema_version": CACHE_VERSION, "type": "group", "filename": "../demo.json", "data": {},
+    }), encoding="utf-8")
+    assert load_cache("b" * 24) is None

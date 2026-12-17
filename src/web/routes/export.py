@@ -47,18 +47,10 @@ def _normalize_word_list(words: Any) -> List[str]:
 
 
 def _extract_group_stats(cache_data: Dict[str, Any]) -> Dict[str, Any]:
-	"""兼容两种缓存 schema：
-
-	- data = { group_stats: {...} }
-	- data = {...}  (直接就是 group_stats)
-	"""
-
-	payload = cache_data.get('data') or {}
-	if isinstance(payload, dict) and isinstance(payload.get('group_stats'), dict):
-		return payload.get('group_stats') or {}
-	if isinstance(payload, dict):
-		return payload
-	return {}
+    """读取当前版本的群体分析缓存载荷。"""
+    payload = cache_data.get('data') or {}
+    stats = payload.get('group_stats') if isinstance(payload, dict) else None
+    return stats if isinstance(stats, dict) else {}
 
 
 def _word_count_map(group_stats: Dict[str, Any]) -> Dict[str, int]:

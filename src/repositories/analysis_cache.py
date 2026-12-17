@@ -13,6 +13,12 @@ _CACHE_ID = re.compile(r"^[a-f0-9]{24}$")
 _CACHE_TYPES = {"personal", "group", "network"}
 
 
+def _valid_filename(filename):
+    return (isinstance(filename, str) and bool(filename.strip())
+            and Path(filename).name == filename
+            and Path(filename).suffix.lower() in {".json", ".txt"})
+
+
 def _path(cache_id):
     if not isinstance(cache_id, str) or not _CACHE_ID.fullmatch(cache_id):
         raise ValueError("分析缓存标识无效")
@@ -27,7 +33,7 @@ def save_cache(data):
     payload = data.get("data", {})
     if not isinstance(kind, str) or kind not in _CACHE_TYPES:
         raise ValueError("分析缓存类型无效")
-    if not isinstance(filename, str) or not filename.strip() or Path(filename).name != filename:
+    if not _valid_filename(filename):
         raise ValueError("分析缓存文件名无效")
     if not isinstance(payload, dict):
         raise ValueError("分析结果必须为对象")
@@ -56,7 +62,7 @@ def load_cache(cache_id):
     if (not isinstance(content, dict) or content.get("schema_version") != CACHE_VERSION
             or not isinstance(content.get("type"), str) or content.get("type") not in _CACHE_TYPES
             or not isinstance(content.get("data"), dict)
-            or not isinstance(content.get("filename"), str)):
+            or not _valid_filename(content.get("filename"))):
         return None
     return content
 

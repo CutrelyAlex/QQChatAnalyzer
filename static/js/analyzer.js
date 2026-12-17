@@ -292,7 +292,7 @@ async function analyzeGroup() {
     try {
         updateProgress('group', 40, '获取分析结果...');
         
-        // T028-T030: 调用群体分析API
+        // 调用群体分析 API
         const response = await fetch(`${API_BASE}/group?file=${appState.currentFile}`);
         const data = await response.json();
         
@@ -592,7 +592,7 @@ async function analyzeNetwork() {
     try {
         updateProgress('network', 30, '构建社交图...');
         
-        // T037-T039: 调用社交网络分析API
+        // 调用社交网络分析 API
         const maxNodes = (typeof currentNetworkLimits !== 'undefined' && currentNetworkLimits?.maxNodes)
             ? currentNetworkLimits.maxNodes
             : 100;
