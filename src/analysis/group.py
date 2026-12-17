@@ -27,7 +27,7 @@ def _member_groups(members):
 
 
 def analyze_group(messages: Iterable[Message], *, with_words: bool = True) -> dict:
-    names, nicknames, days = {}, set(), set()
+    names, nicknames, days = {}, set(), Counter()
     members, months, hours, weekdays, heatmap = (Counter() for _ in range(5))
     by_hour, by_day, by_element = (defaultdict(Counter) for _ in range(3))
     elements, media, typed, emojis = (Counter() for _ in range(4))
@@ -38,7 +38,7 @@ def analyze_group(messages: Iterable[Message], *, with_words: bool = True) -> di
     for m in messages:
         total += 1
         dt, pid, counts = m.parsed_time, m.sender_participant_id, m.element_counts
-        days.add(dt.date())
+        days[dt.date()] += 1
         months[dt.strftime("%Y-%m")] += 1
         hours[dt.hour] += 1
         weekdays[dt.weekday()] += 1
@@ -115,6 +115,7 @@ def analyze_group(messages: Iterable[Message], *, with_words: bool = True) -> di
     return {
         "total_messages": total, "total_members": len(members),
         "daily_average": round(total / len(days), 2) if days else 0,
+        "daily_trend": {d.isoformat(): days[d] for d in sorted(days)},
         "monthly_trend": dict(sorted(months.items())), "hourly_peak": peak_count,
         "peak_hour": peak, "peak_hours": sorted(h for h, n in hours.items() if n >= peak_count * .8),
         "heatmap": dict(heatmap),

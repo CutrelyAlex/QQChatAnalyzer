@@ -2,7 +2,8 @@
 
 from flask import Blueprint, jsonify, request
 
-from src.repositories.conversation_repository import get_conversation
+from src.config import Config
+from src.repositories.conversation_repository import get_conversation, import_chat
 from src.services import analysis, conversations
 from src.services.comparison import compare
 from src.services.conversations import MessageFilter
@@ -23,7 +24,9 @@ def _filter():
     kind = request.args.get("filter_type", "all")
     value = request.args.get("filter_value", "")
     return MessageFilter(_boolean("include_system"), _boolean("include_recalled"),
-                         date=value if kind == "date" else "", member=value if kind == "qq" else "")
+                         date=request.args.get("date", value if kind == "date" else ""),
+                         member=request.args.get("member", value if kind == "qq" else ""),
+                         keyword=request.args.get("keyword", "").strip().casefold())
 
 
 def _options(limit=False):
@@ -35,7 +38,21 @@ def _options(limit=False):
 @bp.get("/files")
 def files():
     rows = conversations.list_files()
-    return jsonify(success=True, files=rows, count=len(rows))
+    return jsonify(success=True, files=rows, count=len(rows), max_size_mb=Config.MAX_FILE_SIZE_MB)
+
+
+@bp.post("/files/import")
+def upload():
+    # 预留表单边界的空间，真正的文件大小在写入时逐块校验。
+    request.max_content_length = Config.MAX_FILE_SIZE_MB * 1024**2 + 64 * 1024
+    item = request.files.get("file")
+    if item is None or not item.filename:
+        raise ValueError("请先选择一个聊天文件")
+    try:
+        import_chat(item.filename, item.stream)
+    except FileExistsError:
+        return jsonify(success=False, error="文件库中已有同名文件，请直接打开或重命名后导入"), 409
+    return jsonify(success=True, filename=item.filename), 201
 
 
 @bp.post("/load")

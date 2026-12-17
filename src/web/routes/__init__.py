@@ -1,6 +1,6 @@
 """注册页面、业务接口和统一的错误响应。"""
 
-from flask import jsonify, render_template
+from flask import jsonify, render_template, request
 
 from src.repositories.conversation_repository import FileTooLarge
 from . import ai, analysis_cache, conversations, export, system
@@ -12,6 +12,16 @@ def register_routes(app):
     app.register_blueprint(analysis_cache.bp)
     app.register_blueprint(export.bp)
     app.add_url_rule("/api/system/info", view_func=system.system_info)
+
+    @app.before_request
+    def require_same_origin():
+        origin = request.headers.get("Origin")
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and origin and origin != request.host_url.rstrip("/"):
+            return jsonify(success=False, error="请从当前服务页面操作"), 403
+
+    @app.errorhandler(413)
+    def too_large(error):
+        return jsonify(success=False, error="导入文件超过大小限制"), 413
 
     @app.get("/")
     def index():

@@ -16,6 +16,7 @@ class MessageFilter:
     include_recalled: bool = True
     date: str = ""
     member: str = ""
+    keyword: str = ""
 
     def select(self, chat: Conversation):
         if self == MessageFilter():
@@ -24,6 +25,7 @@ class MessageFilter:
                 if (self.include_system or not m.is_system)
                 and (self.include_recalled or not m.is_recalled)
                 and (not self.member or self.member == m.sender_participant_id)
+                and (not self.keyword or self.keyword in (m.content_text or m.text).casefold())
                 and (not self.date or m.parsed_time.date().isoformat().startswith(self.date)))
 
 
@@ -43,7 +45,7 @@ def load_file(filename: str) -> dict:
     chat = get_conversation(filename)
     path = safe_chat_path(filename)
     return {
-        "filename": filename, "ext": path.suffix.lower(), "message": f"文件 {filename} 已加载",
+        "title": chat.title, "filename": filename, "ext": path.suffix.lower(), "message": f"文件 {filename} 已加载",
         "size_mb": round(path.stat().st_size / 1024**2, 2), "warnings": chat.warnings,
         "message_count": len(chat.messages), "member_count": len(chat.participants),
     }
@@ -74,7 +76,7 @@ def preview(chat: Conversation, selection: MessageFilter, page: int, page_size: 
                 rows.append(m)
             total += 1
     return {
-        "records": [_record(m, (m.content_text or m.text)[:100]) for m in rows],
+        "records": [_record(m, m.content_text or m.text) for m in rows],
         "total": total, "page": page, "page_size": page_size,
         "total_pages": (total + page_size - 1) // page_size,
     }

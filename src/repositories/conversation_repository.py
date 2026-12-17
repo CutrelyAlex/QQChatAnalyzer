@@ -1,7 +1,8 @@
 """边界受控的会话源文件仓储和最近使用内存缓存。"""
 
 from collections import OrderedDict
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from tempfile import TemporaryDirectory
 from threading import Lock
 
 from src.config import Config
@@ -21,6 +22,8 @@ _FILE_LOCKS = tuple(Lock() for _ in range(16))
 def safe_chat_path(filename: str) -> Path:
     if not isinstance(filename, str) or not filename.strip():
         raise ValueError("未指定文件名")
+    if "\x00" in filename or ":" in filename or PureWindowsPath(filename).is_absolute():
+        raise ValueError("文件名无效")
     root = TEXTS_DIR.resolve()
     path = (TEXTS_DIR / filename).resolve()
     if path.parent != root or path.suffix.lower() not in ALLOWED_SUFFIXES:
@@ -62,15 +65,54 @@ def get_conversation(filename: str) -> Conversation:
         conversation = read_chat(path, use_utc=version[3] == "wysiwyg")
         if version != source_version(path):
             raise ValueError("读取期间文件已变化，请重新加载")
-        weight = _cache_weight(version[1], conversation.message_count_raw)
-        if weight <= _CACHE_BUDGET:
-            with _CACHE_LOCK:
-                while _CACHE and _CACHE_BYTES + weight > _CACHE_BUDGET:
-                    _, removed = _CACHE.popitem(last=False)
-                    _CACHE_BYTES -= removed[2]
-                _CACHE[path] = (version, conversation, weight)
-                _CACHE_BYTES += weight
+        _remember(path, version, conversation)
         return conversation
+
+
+def _remember(path, version, conversation):
+    global _CACHE_BYTES
+    weight = _cache_weight(version[1], conversation.message_count_raw)
+    if weight <= _CACHE_BUDGET:
+        with _CACHE_LOCK:
+            previous = _CACHE.pop(path, None)
+            if previous:
+                _CACHE_BYTES -= previous[2]
+            while _CACHE and _CACHE_BYTES + weight > _CACHE_BUDGET:
+                _, removed = _CACHE.popitem(last=False)
+                _CACHE_BYTES -= removed[2]
+            _CACHE[path] = (version, conversation, weight)
+            _CACHE_BYTES += weight
+
+
+def import_chat(filename, stream) -> None:
+    """在独立目录校验原始文件，原子创建同名链接，绝不覆盖已有文件。"""
+    if (not filename or PureWindowsPath(filename).name != filename
+            or any(c in filename for c in '<>:"/\\|?*') or any(ord(c) < 32 for c in filename)
+            or filename.partition(".")[0].upper() in {"CON", "PRN", "AUX", "NUL",
+                *(f"{prefix}{n}" for prefix in ("COM", "LPT") for n in range(1, 10))}):
+        raise ValueError("请提供有效的文件名")
+    TEXTS_DIR.mkdir(exist_ok=True)
+    path = safe_chat_path(filename)
+    if path.exists() or (TEXTS_DIR / filename).is_symlink():
+        raise FileExistsError
+    with TemporaryDirectory(dir=TEXTS_DIR) as tmp:
+        candidate = Path(tmp) / filename
+        with candidate.open("xb") as output:
+            size = 0
+            while chunk := stream.read(1024 * 1024):
+                size += len(chunk)
+                if size > Config.MAX_FILE_SIZE_MB * 1024**2:
+                    raise FileTooLarge(f"文件超过 {Config.MAX_FILE_SIZE_MB} MB")
+                output.write(chunk)
+        try:
+            chat = read_chat(candidate, use_utc=Config.JSON_TIMESTAMP_MODE == "wysiwyg")
+        except UnicodeError:
+            raise ValueError("请使用 UTF-8 编码的聊天文件") from None
+        if not chat.messages:
+            raise ValueError("未发现聊天消息，请检查导出格式")
+        with _FILE_LOCKS[hash(path) % len(_FILE_LOCKS)]:
+            path.hardlink_to(candidate)
+            _remember(path, source_version(path), chat)
 
 
 def clear_cache() -> None:

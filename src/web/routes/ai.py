@@ -16,52 +16,12 @@ bp = Blueprint("ai", __name__)
 
 @bp.get("/api/ai/status")
 def ai_status():
-    """检查AI服务状态"""
-    try:
-        api_key = Config.OPENAI_API_KEY
-        is_available = bool(api_key)
+    return jsonify(
+        success=True, available=bool(Config.OPENAI_API_KEY), model=Config.OPENAI_MODEL,
+        defaults=dict(max_tokens=Config.DEFAULT_OUTPUT_TOKENS, context_budget=Config.DEFAULT_CONTEXT_BUDGET,
+                      temperature=Config.DEFAULT_TEMPERATURE, top_p=Config.DEFAULT_TOP_P),
+    )
 
-        return jsonify({
-            'success': True,
-            'available': is_available,
-            'model': Config.OPENAI_MODEL,
-            'apiBase': Config.OPENAI_API_BASE or 'https://api.openai.com/v1',
-            'message': 'AI服务可用' if is_available else 'AI服务未配置，请设置 OPENAI_API_KEY 环境变量'
-        })
-    except Exception as e:
-        logger.error(f"Error checking AI status: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
-
-@bp.post("/api/test-ai-connection")
-def test_ai_connection():
-    """测试AI连接配置"""
-    try:
-        data = request.get_json()
-        api_base = data.get('api_base', '')
-        api_key = data.get('api_key', '')
-        model = data.get('model', 'gpt-4o-mini')
-        timeout = data.get('timeout', 30)
-
-        if not api_key or not api_base:
-            return jsonify({'success': False, 'error': '请提供API密钥和基础URL'}), 400
-
-        try:
-            from openai import OpenAI
-
-            client = OpenAI(api_key=api_key, base_url=api_base)
-            client.chat.completions.create(
-                model=model,
-                messages=[{"role": "user", "content": "ping"}],
-                max_tokens=5,
-                timeout=timeout,
-            )
-
-            return jsonify({'success': True, 'message': '连接成功', 'model': model, 'base_url': api_base})
-        except Exception as e:
-            return jsonify({'success': False, 'error': f'连接失败: {str(e)}'}), 400
-    except Exception as e:
-        logger.error(f"Error testing AI connection: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
 
 @bp.post("/api/ai/token-estimate")
 def token_estimate():
