@@ -82,9 +82,11 @@ function linkWords({root,api,chat,go},member = '') {
   root.querySelectorAll('[data-word]').forEach(button => button.onclick = () => {
     const word = button.dataset.word
     const body = dialog(`「${word}」的例句`,`<div id="examples"></div><div class="spread">
-      <button id="more">加载更多</button><button class="primary">在消息中查看</button></div>`)
+      <button id="more">加载更多</button><button id="word-trend">群内趋势</button>
+      <button class="primary">在消息中查看</button></div>`)
     const more = body.querySelector('#more')
     const list = body.querySelector('#examples')
+    body.querySelector('#word-trend').onclick = () => go('trends',{word})
     body.querySelector('.primary').onclick = () => go('preview',{word,member})
     let offset = 0
     more.onclick = async () => {

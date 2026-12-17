@@ -1,9 +1,17 @@
 import {esc, icon, num, pct, option, heading, card, empty, wait} from './common.js'
 
+export function highlight(content, words) {
+  const terms = [...new Set(words.filter(Boolean))].sort((a,b)=>b.length-a.length)
+  if (!terms.length) return esc(content)
+  const pattern = terms.map(t=>t.replace(/[.*+?^$()|[\]{}\\]/g,'\\$&')).join('|')
+  return String(content).split(new RegExp('('+pattern+')','iu'))
+    .map((part,i)=>i%2 ? '<mark>'+esc(part)+'</mark>' : esc(part)).join('')
+}
+
 export function messages(rows, word = '') {
   return rows.map(r => {
     const name = r.sender || '系统消息'
-    const content = word ? String(r.content).split(word).map(esc).join(`<mark>${esc(word)}</mark>`) : esc(r.content)
+    const content = highlight(r.content,[word])
     return `<article class="message"><span class="avatar">${esc(Array.from(name)[0])}</span>
       <div><div class="row"><b>${esc(name)}</b><small>${esc(r.timestamp)}</small></div>
       <div class="copy">${content || '<small>非文本消息</small>'}</div></div></article>`

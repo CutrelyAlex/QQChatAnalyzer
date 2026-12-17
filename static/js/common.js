@@ -1,6 +1,8 @@
 const paths = {
   files: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18',
   preview: 'M21 12a9 9 0 0 1-13 8l-5 1 1-5A9 9 0 1 1 21 12M8 10h8m-8 4h5',
+  trends: 'M3 4v16h18M6 15l5-6 4 3 6-8m-5 0h5v5',
+  relays: 'M3 4h12v8H9l-4 3v-3H3zM18 9h3v10h-2v3l-4-3h-5v-4',
   group: 'M4 20V10h3v10zm7 0V4h3v16zm7 0v-7h3v7z',
   personal: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21a8 7 0 0 1 16 0',
   network: 'M15 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0m14 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0M10 8l-4 7m8-7 4 7M8 18h8',

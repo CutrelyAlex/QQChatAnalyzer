@@ -41,8 +41,8 @@ def test_home_static_assets(client):
     loaded = assets(client)
     assert {
         "/static/vendor/chart.umd.js", "/static/vendor/vis-network.min.js",
-        "/static/img/mark.svg", "/static/img/library.svg", "/static/css/analysis.css",
-        "/static/js/app.js", "/static/js/graph.js", "/static/js/summary.js",
+        "/static/img/mark.svg", "/static/img/library.svg", "/static/css/analysis.css", "/static/css/topics.css",
+        "/static/js/app.js", "/static/js/graph.js", "/static/js/summary.js", "/static/js/topics.js",
     } <= loaded.keys()
 
 

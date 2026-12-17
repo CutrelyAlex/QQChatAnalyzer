@@ -1,0 +1,65 @@
+.view .topic-controls form.row { flex:1 1 300px; flex-wrap:nowrap; max-width:500px }
+.topic-controls .search { flex:1 }
+.topic-controls .chips { margin:0 }
+.topic-controls p { font-size:13px }
+.topic-chips:empty { display:none }
+.view .topic-caption { justify-content:space-between; gap:6px; margin:-8px 0 12px }
+.view #peak { padding-inline:0; white-space:normal; text-align:left; font-weight:600 }
+.view #word-chart { max-width:100% }
+.topic-stat { display:flex; flex-wrap:wrap; align-items:baseline; gap:7px; color:var(--muted); font-size:14px; margin-bottom:8px }
+.topic-stat b { font-size:24px; color:var(--ink) }
+.topic-stat strong { color:#007e72; margin-left:auto; font-size:16px }
+#period-examples { max-height:212px; overflow:auto; scrollbar-width:thin }
+#period-examples .message { padding:12px 8px 12px 0; gap:10px }
+#period-examples .copy { margin-top:2px }
+#period-examples .row { gap:2px 10px }
+.view #follow { margin-top:9px; padding-inline:0 }
+.topic-compare h2 small { font-size:14px; font-weight:500; margin-left:10px; display:inline-block }
+.view .change-row {
+  display:grid; grid-template-columns:24px minmax(0,1fr) auto minmax(84px,auto);
+  width:100%; border:none; padding:10px 9px; gap:14px; text-align:left; font-size:14px;
+}
+.change-row small { text-align:center; color:var(--muted); background:var(--wash); border-radius:6px; padding:2px }
+.change-row strong { overflow-wrap:anywhere; white-space:normal; font-weight:600 }
+.change-row span { color:var(--muted); font-size:13px }
+.change-row b { text-align:right }
+.change-row[aria-pressed=true] { background:var(--tint); color:var(--blue) }
+.view .relay-count button { padding:4px 9px; background:var(--tint); font-size:13px; white-space:normal }
+.relay-count button .glyph { width:15px }
+.discussion .spread h2 { font-size:16px }
+.discussion .spread .row { font-size:14px; color:var(--muted); gap:6px 18px }
+.discussion .spread b { color:#007e72 }
+.discussion .chips { align-items:center; margin-bottom:21px }
+.discussion .chips button { display:inline-flex; padding:4px 10px; min-height:30px; gap:6px; color:var(--blue); max-width:100% }
+.discussion .chips .glyph { width:15px }
+.timeline { padding-left:7px }
+.turn { position:relative; padding:0 0 20px 25px; font-size:14px }
+.turn:not(:last-child)::before {
+  content:""; position:absolute; left:0; top:15px; bottom:-14px; border-left:2px solid #dce3ff;
+}
+.turn::after {
+  content:""; width:9px; height:9px; border-radius:50%; position:absolute; top:9px; left:-6px;
+  border:2px solid white; background:#7384ec; box-shadow:0 0 0 2px #e5eaff;
+}
+.timeline>.turn:first-child::after { background:#009f8a; box-shadow:0 0 0 2px #d2f4ef }
+.turn:last-child { padding-bottom:0 }
+.turn .row { gap:4px 12px }
+.turn .row .link { padding:0; min-height:30px; font-weight:600; color:var(--ink); white-space:normal; overflow-wrap:anywhere; max-width:100% }
+.turn .row .link:hover { color:var(--blue) }
+.turn .row span { color:#007668; background:#e2f7f3; border-radius:6px; font-size:12px; padding:2px 8px; overflow-wrap:anywhere }
+.turn .copy { margin-top:1px }
+.view .timeline summary { padding:4px 0 0 24px }
+.view .timeline details[open] summary { padding-bottom:9px }
+@media (max-width:800px) {
+  .view .topic-controls form.row { max-width:none }
+  .topic-controls .chips { gap:7px }
+  .topic-controls .chips button { font-size:13px; padding:4px 9px; max-width:100% }
+  .view .relay-options { width:100% }
+  .view .relay-options select { flex:1; font-size:13px; padding-inline:5px }
+  .view .change-row { gap:8px; padding-inline:2px; font-size:13px; grid-template-columns:20px minmax(0,1fr) auto minmax(70px,auto) }
+  .topic-compare h2 small { display:block; margin:4px 0 0; font-size:13px }
+  .view .discussion .spread { gap:6px }
+  .discussion .spread h2 { font-size:15px }
+  .turn { padding-left:19px }
+  .view .turn .row { gap:4px 8px }
+}

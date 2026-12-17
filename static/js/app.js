@@ -3,6 +3,7 @@ import {library, importFiles, switcher} from './library.js'
 import {preview, compare} from './browse.js'
 import {group, personal} from './insights.js'
 import {network} from './graph.js'
+import {trends, relays} from './topics.js'
 import {reports} from './reports.js'
 import {ai} from './summary.js'
 
@@ -12,6 +13,8 @@ const pages = {
   group: ['数据分析','群体概览',group,true],
   personal: ['数据分析','个人画像',personal,true],
   network: ['数据分析','关系网络',network,true],
+  trends: ['数据分析','热词兴衰',trends,true],
+  relays: ['数据分析','话题接力',relays,true],
   compare: ['数据分析','文件对比',compare],
   ai: ['报告与工具','智能总结',ai],
   reports: ['报告与工具','报告导出',reports],
@@ -81,7 +84,7 @@ async function render() {
   const params = history.state?.file === chat?.filename ? history.state?.params || {} : {}
   try {
     // 本地图表库只在首次打开对应视图时加载。
-    if (page === 'group' || page === 'personal') await import('/static/vendor/chart.umd.js')
+    if (['group','personal','trends'].includes(page)) await import('/static/vendor/chart.umd.js')
     if (page === 'network') await import('/static/vendor/vis-network.min.js')
     if (signal.aborted) return
     await view({root,chat,signal,api,params,go,files,maxSize,select,refresh})
@@ -107,7 +110,7 @@ async function select(filename) {
     if (!modal.open || pending.signal.aborted) return
     chat = loaded
     busy = false
-    go(['preview','network','personal','group'].includes(current()) ? current() : 'group')
+    go(pages[current()][3] ? current() : 'group')
   } catch (e) {
     if (!pending.signal.aborted) {
       const body = dialog('无法打开文件',`<p class="error">${esc(e.message)}</p><button>重新选择</button>`)
@@ -167,7 +170,8 @@ function help() {
   dialog('使用指南',`<h3>1　准备聊天记录</h3>
     <p>选择或拖入新版 QQ 导出的 JSON、UTF-8 编码的 TXT 文件。导入会将副本保存到本地服务的 texts 目录，不覆盖同名文件。也可以直接放入该目录，再点「重新扫描」。</p>
     <h3>2　查看分析</h3><p>打开文件后，在群体概览中点击成员查看个人画像，点击热词查看例句。通过右上角切换文件。按 / 可聚焦当前页面的搜索框。</p>
-    <h3>3　保存与分享</h3><p>在分析页点击「保存分析」，可在「报告导出」中管理结果。群体分析支持选取 8 个热词生成 HTML 报告。报告可能含昵称和聊天原文，分享前请检查。</p>
+    <h3>3　追踪话题</h3><p>在「热词兴衰」按日、周或月查看升降榜，点击图表选择周期。「话题接力」按共同用词和发言间隔推断话题，点击关键词可回看趋势。</p>
+    <h3>4　保存与分享</h3><p>在分析页点击「保存分析」，可在「报告导出」中管理结果。群体分析支持选取 8 个热词生成 HTML 报告。报告可能含昵称和聊天原文，分享前请检查。</p>
     <h3>数据与隐私</h3><p>日常分析在本地服务完成。只有主动使用智能总结时才会向配置的模型服务发送分析数据和聊天样本。</p>`)
 }
 
