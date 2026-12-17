@@ -10,6 +10,14 @@ from src.services.report import group_report
 bp = Blueprint("export", __name__)
 
 
+@bp.get("/report-preview")
+def report_preview():
+    """提供独立的年度报告样稿，供确认视觉结构。"""
+    from src.services.report_preview import sample_report
+
+    return render_template("exports/annual_report.html", **sample_report())
+
+
 @bp.post("/api/export/html")
 def export_report():
     payload = request.get_json()

@@ -3,7 +3,7 @@
 from flask import jsonify, render_template, request
 
 from src.repositories.conversation_repository import FileTooLarge
-from . import ai, analysis_cache, conversations, export, system, topics
+from . import ai, analysis_cache, annual_reports, conversations, export, system, topics
 
 
 def register_routes(app):
@@ -12,6 +12,7 @@ def register_routes(app):
     app.register_blueprint(ai.bp)
     app.register_blueprint(analysis_cache.bp)
     app.register_blueprint(export.bp)
+    app.register_blueprint(annual_reports.bp)
     app.add_url_rule("/api/system/info", view_func=system.system_info)
 
     @app.before_request
