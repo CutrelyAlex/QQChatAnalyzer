@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from itertools import compress
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
-from src.config import Config
 from src.chat_import import load_chat_file
+from src.chat_import.loader import message_selection, select_messages
+from src.chat_import.schema import Conversation
+from src.config import Config
 
 
 # texts 目录与允许的输入文件类型
@@ -13,19 +18,20 @@ TEXTS_DIR = Path('texts')
 ALLOWED_SUFFIXES = {'.txt', '.json'}
 
 
-_CONV_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+@dataclass(frozen=True)
+class _CachedConversation:
+    version: tuple[int, int, int, str]
+    conversation: Conversation
+    messages: list[dict[str, Any]]
+    warnings: list[str]
 
 
-def _freeze_options(options: dict | None) -> str:
-    """把 options 转成缓存 key"""
-
-    if not options:
-        return ""
-    try:
-        items = sorted((str(k), repr(v)) for k, v in options.items())
-        return "|".join([f"{k}={v}" for k, v in items])
-    except Exception:
-        return repr(options)
+# 每个进程最多保留四个文件，最近使用的排在末尾。
+_CACHE_LIMIT = 4
+_CONV_CACHE: dict[Path, _CachedConversation] = {}
+_CACHE_LOCK = Lock()
+# 按路径分组加锁，避免同一文件被并发解析，且不在解析期间持有全局缓存锁。
+_LOAD_LOCKS = tuple(Lock() for _ in range(16))
 
 
 def safe_texts_file_path(filename: str) -> Path:
@@ -72,23 +78,45 @@ def parse_bool_query(value: str | None, *, default: bool = False) -> bool:
     return default
 
 
-def load_conversation_and_messages(filename: str, *, options=None):
-    """从 texts/ 加载归一化会话，并返回适配现有分析/AI 的消息字典列表。"""
-    options = options or {}
-    filepath = safe_texts_file_path(filename)
-    if not filepath.exists():
-        raise FileNotFoundError('文件不存在')
+def _load_source(filepath: Path) -> _CachedConversation:
+    mode = Config.JSON_TIMESTAMP_MODE if filepath.suffix.lower() == '.json' else ''
+    with _LOAD_LOCKS[hash(filepath) % len(_LOAD_LOCKS)]:
+        try:
+            stat = filepath.stat()
+        except FileNotFoundError:
+            with _CACHE_LOCK:
+                _CONV_CACHE.pop(filepath, None)
+            raise FileNotFoundError('文件不存在') from None
 
-    # cache hit
-    cache_key = (str(filename), _freeze_options(options))
-    file_mtime = filepath.stat().st_mtime
-    cached = _CONV_CACHE.get(cache_key)
-    if cached and cached.get('mtime') == file_mtime:
-        return cached['conv'], cached['messages'], cached['warnings']
+        version = (stat.st_mtime_ns, stat.st_size, stat.st_ino, mode)
+        with _CACHE_LOCK:
+            cached = _CONV_CACHE.pop(filepath, None)
+            if cached and cached.version == version:
+                _CONV_CACHE[filepath] = cached
+                return cached
 
-    result = load_chat_file(str(filepath), options=options)
-    conv = result.conversation
+        result = load_chat_file(str(filepath))
+        messages = _adapt_messages(result.conversation, use_utc_time=mode == 'wysiwyg')
+        entry = _CachedConversation(version, result.conversation, messages, result.warnings)
+        with _CACHE_LOCK:
+            _CONV_CACHE[filepath] = entry
+            if len(_CONV_CACHE) > _CACHE_LIMIT:
+                del _CONV_CACHE[next(iter(_CONV_CACHE))]
+        return entry
 
+
+def load_conversation_and_messages(filename: str, *, options: dict[str, bool] | None = None):
+    """返回同一范围的会话和分析字典。缓存里的消息对象只供读取。"""
+    source = _load_source(safe_texts_file_path(filename))
+    selection = message_selection(source.conversation, options)
+    if selection is None:
+        return source.conversation, source.messages, source.warnings
+    conversation = select_messages(source.conversation, selection)
+    return conversation, list(compress(source.messages, selection)), source.warnings
+
+
+def _adapt_messages(conv: Conversation, *, use_utc_time: bool) -> list[dict[str, Any]]:
+    """在完整会话上解析回复关系，同一文件各筛选条件共用转换结果。"""
     # participantId -> displayName
     pid_to_name = {p.participant_id: p.display_name for p in (conv.participants or [])}
 
@@ -99,12 +127,6 @@ def load_conversation_and_messages(filename: str, *, options=None):
             message_id_to_sender[str(m.message_id)] = str(m.sender_participant_id)
 
     messages = []
-    use_utc_time = False
-    if filepath.suffix.lower() == '.json':
-        mode = (getattr(Config, 'JSON_TIMESTAMP_MODE', None) or 'utc_to_local').strip().lower()
-        # - utc_to_local: epoch 是 UTC，展示用本地时间
-        # - wysiwyg: epoch 固定按 UTC 计算，展示也用 UTC（避免本机时区影响）
-        use_utc_time = (mode == 'wysiwyg')
     for m in conv.messages:
         time_str = format_time_from_ts_ms(m.timestamp_ms, use_utc=use_utc_time)
 
@@ -131,7 +153,6 @@ def load_conversation_and_messages(filename: str, *, options=None):
 
         reply_to_qq = message_id_to_sender.get(reply_to_mid) if reply_to_mid else None
 
-
         content_clean = m.text or ''
         content_raw = m.content_text or content_clean
 
@@ -155,11 +176,4 @@ def load_conversation_and_messages(filename: str, *, options=None):
             'reply_to_qq': reply_to_qq,
         })
 
-    _CONV_CACHE[cache_key] = {
-        'mtime': file_mtime,
-        'conv': conv,
-        'messages': messages,
-        'warnings': result.warnings,
-    }
-
-    return conv, messages, result.warnings
+    return messages

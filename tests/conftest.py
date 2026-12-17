@@ -15,8 +15,8 @@ def client(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Config, "OPENAI_API_KEY", "")
     monkeypatch.setitem(app.config, "TESTING", True)
-    # 旧缓存的键只有文件名和选项，隔离各测试的相同文件名。
-    monkeypatch.setattr(conversation_loader, "_CONV_CACHE", {}, raising=False)
+    # 每个测试独立验证缓存命中和失效。
+    monkeypatch.setattr(conversation_loader, "_CONV_CACHE", {})
     monkeypatch.setattr(hotwords, "_CHAT_EXAMPLES_CACHE", {}, raising=False)
     d = tmp_path / "texts"
     d.mkdir(exist_ok=True)
