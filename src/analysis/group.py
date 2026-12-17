@@ -133,5 +133,8 @@ def analyze_group(messages: Iterable[Message], *, with_words: bool = True) -> di
                            for d, name in enumerate(WEEKDAYS)},
         **{"top_" + key: top(c) for key, c in rankings.items()},
         "element_totals": dict(elements), **element_fields(elements),
-        "top_element_senders": {str(int(k)): top(c) for k, c in by_element.items()},
+        "top_element_senders": {
+            str(int(kind)): {**top(by_element[kind]), "kind": kind.name.lower()}
+            for kind in E if kind in by_element
+        },
     }

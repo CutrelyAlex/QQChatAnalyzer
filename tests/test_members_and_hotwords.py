@@ -16,6 +16,18 @@ def test_json_member_name_history(client):
     assert stats["participant_id"] == member["id"]
 
 
+def test_member_search_also_returns_cards_and_nickname(client):
+    path = Path("texts/demo.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["messages"][0]["sender"].update(groupCard="旧名片", nickname="个人昵称")
+    data["messages"][3]["sender"].update(groupCard="新名片")
+    path.write_text(json.dumps(data), encoding="utf-8")
+    users = read_json(client.get("/api/personal/list/demo.json"))["users"]
+    member = next(u for u in users if u["id"] == "u_11111")
+    assert member["names"] == ["初名", "新名"]
+    assert member["aliases"] == ["旧名片", "新名片", "个人昵称"]
+
+
 def test_same_name_keeps_members_separate(client):
     path = Path("texts/demo.json")
     data = json.loads(path.read_text(encoding="utf-8"))

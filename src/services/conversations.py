@@ -52,9 +52,16 @@ def load_file(filename: str) -> dict:
 
 
 def member_list(chat: Conversation):
-    return sorted([{"id": p.participant_id, "qq": p.uin, "uid": p.uid, "name": p.display_name,
-                    "names": p.display_name_history} for p in chat.participants],
-                  key=lambda item: (item["name"], item["qq"], item["id"]))
+    members = []
+    for p in chat.participants:
+        known = set(p.display_name_history)
+        aliases = (*p.member_names, p.nick_name)
+        members.append({
+            "id": p.participant_id, "qq": p.uin, "uid": p.uid, "name": p.display_name,
+            "names": p.display_name_history,
+            "aliases": list(dict.fromkeys(name for name in aliases if name and name not in known)),
+        })
+    return sorted(members, key=lambda item: (item["name"], item["qq"], item["id"]))
 
 
 def _record(m: Message, text: str):

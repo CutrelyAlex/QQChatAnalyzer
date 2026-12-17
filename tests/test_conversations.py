@@ -115,6 +115,7 @@ def test_group_analysis_uses_imported_timestamps_without_reparsing(client, monke
     stats = group(chat)
     assert stats["weekday_totals"][1]["count"] == 6
     assert stats["hourly_top_users"][22]["count"] == 2
+    assert stats["top_element_senders"]["1"]["kind"] == "text"
     assert personal(chat, "11111")["time_distribution_12"][11] == 2
 
 
