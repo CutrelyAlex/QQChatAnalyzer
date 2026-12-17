@@ -427,12 +427,13 @@ class AISummarizer:
         t = (summary_type or '').strip().lower()
         normalized_type = 'personal' if t == 'personal' else 'group_and_network'
 
-        final_chat_sample = chat_sample or ''
-        if messages and not final_chat_sample:
-            if normalized_type == 'personal':
-                final_chat_sample = self._sparse_sample_messages(messages, target_qq=qq or '')
-            else:
-                final_chat_sample = self._sparse_sample_messages(messages)
+        if normalized_type == 'personal':
+            # 个人样本必须能逐条核对发送者，旧缓存的整段文本无法核对。
+            if not isinstance(qq, str) or not qq.strip():
+                raise ValueError('个人总结缺少成员标识')
+            final_chat_sample = self._sparse_sample_messages(messages, target_qq=qq.strip())
+        else:
+            final_chat_sample = chat_sample or self._sparse_sample_messages(messages)
 
         if normalized_type == 'personal':
             s = stats or {}

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from src.config import Config
@@ -120,7 +119,7 @@ def prepare_ai_summary_context(data: dict) -> dict:
         if filepath is not None and (not filepath.exists()) and not cached_data:
             raise FileNotFoundError('文件不存在')
 
-    # 尽量从原文件加载 messages（用于 chat_sample），缓存缺文件时才回退 chat_sample
+    # 个人总结只从原文件重新采样，群聊总结沿用缓存的样本。
     conv = None
     messages = []
     if filepath is not None and filepath.exists():
@@ -134,10 +133,10 @@ def prepare_ai_summary_context(data: dict) -> dict:
     chat_sample = ''
 
     if cached_data:
-        chat_sample = (cached_data.get('chat_sample') or '') if isinstance(cached_data, dict) else ''
         if summary_type == 'personal':
             stats_dict = (cached_data.get('stats') or {}) if isinstance(cached_data, dict) else {}
         else:
+            chat_sample = (cached_data.get('chat_sample') or '') if isinstance(cached_data, dict) else ''
             group_stats_dict = (cached_data.get('group_stats') or {}) if isinstance(cached_data, dict) else {}
             network_stats_dict = (cached_data.get('network_stats') or {}) if isinstance(cached_data, dict) else {}
     else:
@@ -157,6 +156,13 @@ def prepare_ai_summary_context(data: dict) -> dict:
         else:
             g = GroupAnalyzer(); g.load_messages(messages); group_stats_dict = g.analyze().to_dict()
             n = NetworkAnalyzer(); n.load_messages(messages); network_stats_dict = n.analyze().to_dict()
+
+    if summary_type == 'personal':
+        # 缓存请求通常只带 cache_id。用统计对象的稳定 ID，避免按昵称或空值采样。
+        participant_id = stats_dict.get('participant_id') if isinstance(stats_dict, dict) else None
+        if not isinstance(participant_id, str) or not participant_id.strip():
+            raise ValueError('个人分析缺少成员标识，请重新进行个人分析')
+        qq = participant_id.strip()
 
     return {
         'summary_type': summary_type,

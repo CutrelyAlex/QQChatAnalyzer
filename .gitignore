@@ -11,7 +11,8 @@ exports/.analysis_cache/89f48c0c.pkl
 .github
 test_e2e_flow.py
 /static/js/.idea
-/tests
+/tests/*.json
+/tests/*.txt
 
 # --- Python common ---
 *.pyc
