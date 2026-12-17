@@ -21,7 +21,8 @@ def register_routes(app):
 
     @app.errorhandler(413)
     def too_large(error):
-        return jsonify(success=False, error="导入文件超过大小限制"), 413
+        message = "导出图片过大，请降低倍率" if request.endpoint == "export.network_png" else "导入文件超过大小限制"
+        return jsonify(success=False, error=message), 413
 
     @app.get("/")
     def index():

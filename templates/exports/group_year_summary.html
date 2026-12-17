@@ -1,228 +1,107 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>群聊年度总结</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ filename }} · 群聊回顾</title>
   <style>
-    :root{
-      --bg:#0b1020;
-      --fg:#eaf0ff;
-      --muted:rgba(234,240,255,.75);
-      --card:rgba(255,255,255,.06);
-      --card2:rgba(255,255,255,.08);
-      --line:rgba(255,255,255,.12);
-      --accent:#6ee7ff;
-      --accent2:#a78bfa;
-      --warn:#ffcc66;
+    * { box-sizing: border-box }
+    body {
+      margin: 0; color: #1d2943; background: #f6f8fc; overflow-wrap: anywhere;
+      font: 15px/1.65 system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-variant-numeric: tabular-nums;
     }
-    *{box-sizing:border-box;}
-    body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(1200px 600px at 20% 0%, rgba(110,231,255,.18), transparent 60%),radial-gradient(900px 500px at 80% 20%, rgba(167,139,250,.18), transparent 60%),var(--bg);color:var(--fg);}
-    a{color:inherit;}
-
-    .page{width:min(980px, 94vw);margin:28px auto;padding:26px 26px 22px;border:1px solid var(--line);background:linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.04));border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.35);position:relative;overflow:hidden;}
-    .page:before{content:"";position:absolute;inset:-2px;background:linear-gradient(90deg, rgba(110,231,255,.18), rgba(167,139,250,.18), rgba(110,231,255,.18));filter:blur(16px);opacity:.65;z-index:0;}
-    .page > *{position:relative;z-index:1;}
-
-    .header{display:flex;gap:14px;align-items:flex-end;justify-content:space-between;margin-bottom:16px;}
-    .title{font-size:26px;font-weight:800;letter-spacing:.5px;}
-    .meta{font-size:12px;color:var(--muted);text-align:right;line-height:1.6;}
-    .badge{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:rgba(0,0,0,.18);font-size:12px;color:var(--muted);}
-
-    .grid{display:grid;grid-template-columns:repeat(12, 1fr);gap:12px;}
-    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;}
-    .card h3{margin:0 0 8px 0;font-size:14px;letter-spacing:.3px;color:rgba(234,240,255,.92)}
-    .kpi{font-size:22px;font-weight:800;}
-    .kpi-sub{font-size:12px;color:var(--muted);margin-top:4px;}
-
-    .chip{display:inline-flex;align-items:center;gap:8px;padding:8px 10px;border-radius:999px;background:rgba(110,231,255,.10);border:1px solid rgba(110,231,255,.25);}
-    .chip .w{font-weight:800;}
-    .chip .c{font-size:12px;color:var(--muted);}
-
-    .word-block{border:1px solid var(--line);border-radius:14px;background:var(--card2);padding:14px;}
-    .word-head{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px;}
-    .word-title{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;}
-    .word-title .word{font-size:20px;font-weight:900;}
-    .word-title .count{font-size:12px;color:var(--muted)}
-
-    .examples{margin:0;padding-left:18px;color:rgba(234,240,255,.9)}
-    .examples li{margin:6px 0;line-height:1.55;}
-    .examples .who{color:var(--muted);font-size:12px;}
-    .examples .txt{color:rgba(234,240,255,.95);}
-
-    .rank{display:flex;flex-direction:column;gap:8px;}
-    .rank-row{display:grid;grid-template-columns:42px 1fr auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.12)}
-    .rank-row .no{font-weight:900;color:rgba(110,231,255,.9)}
-    .rank-row .name{font-weight:700;}
-    .rank-row .count{color:var(--muted);font-variant-numeric:tabular-nums;}
-
-    .hint{color:var(--muted);font-size:12px;line-height:1.6;}
-
-    @media print{
-      body{background:#fff;color:#000;}
-      .page{box-shadow:none;background:#fff;border-color:#ddd;}
-      .page:before{display:none;}
-      .card,.word-block{background:#fff;border-color:#ddd;}
-      .meta,.hint,.kpi-sub,.chip .c,.word-title .count,.examples .who,.rank-row .count{color:#333;}
-      .page{break-after:page;}
+    main { max-width: 1000px; margin: auto; padding: 48px 28px }
+    header { border-top: 4px solid #4259e8; padding: 24px 0 }
+    h1, h2, h3, p { margin: 0 }
+    h1 { font-size: clamp(28px, 5vw, 40px); margin: 6px 0 }
+    h2 { font-size: 21px; margin: 28px 0 8px }
+    h3 { font-size: 18px; margin-bottom: 12px }
+    small, time, footer, .note { font-size: 13px; color: #596985; font-weight: 400 }
+    .label { color: #4259e8; font-weight: 650 }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0 }
+    .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 0 }
+    article { padding: 22px; border-radius: 16px; background: white; border: 1px solid #e2e7f0 }
+    .metrics strong { display: block; font-size: 26px; margin-top: 6px }
+    .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px }
+    .row span:last-child { flex-shrink: 0 }
+    .item { padding: 10px 0; border-top: 1px solid #ebeff6 }
+    .item:last-child { padding-bottom: 0 }
+    .item p { white-space: pre-wrap }
+    footer { margin-top: 28px }
+    @media screen and (max-width: 720px) {
+      main { padding: 20px 16px }
+      .grid { grid-template-columns: minmax(0, 1fr); gap: 10px }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+      .metrics strong { font-size: 21px }
+      article { padding: 16px }
+      time { display: block }
+    }
+    @page { size: A4; margin: 14mm }
+    @media print {
+      body { background: white; color: #111; font-size: 10pt }
+      main { padding: 0 }
+      article { padding: 10pt; border-radius: 6pt }
+      .grid { gap: 8pt; margin: 8pt 0 }
+      .metrics strong { font-size: 15pt }
+      h2, h3 { break-after: avoid }
+      .grid, .item { break-inside: avoid }
+      .item { padding: 5pt 0 }
     }
   </style>
 </head>
 <body>
-
-  <!-- 封面 / 概览 -->
-  <section class="page">
-    <div class="header">
-      <div>
-        <div class="title">群聊年度总结</div>
-        <div class="badge">📁 {{ filename }}</div>
-      </div>
-      <div class="meta">
-        <div>生成时间：{{ generated_at }}</div>
-        <div class="hint">提示：例句基于“热词包含”匹配；如需更严谨的语义匹配可后续升级。</div>
-      </div>
-    </div>
-
-    <div class="grid">
-      <div class="card" style="grid-column: span 4;">
-        <h3>消息总数</h3>
-        <div class="kpi">{{ group_stats.total_messages or '-' }}</div>
-        <div class="kpi-sub">分析口径：导入后的有效消息</div>
-      </div>
-
-      <div class="card" style="grid-column: span 4;">
-        <h3>日均消息</h3>
-        <div class="kpi">{{ group_stats.daily_average or '-' }}</div>
-        <div class="kpi-sub">全年平均（按记录覆盖天数估算）</div>
-      </div>
-
-      <div class="card" style="grid-column: span 4;">
-        <h3>最活跃时段</h3>
-        <div class="kpi">{% if group_stats.peak_hour is not none %}{{ group_stats.peak_hour }}:00{% else %}-{% endif %}</div>
-        <div class="kpi-sub">峰值小时（按小时聚合）</div>
-      </div>
-
-      <div class="card" style="grid-column: span 6;">
-        <h3>结构化消息</h3>
-        <div class="hint">
-          系统：{{ group_stats.system_messages or 0 }} ｜ 撤回：{{ group_stats.recalled_messages or 0 }} ｜ 含@：{{ group_stats.mention_messages or 0 }} ｜ 回复：{{ group_stats.reply_messages or 0 }} ｜ 媒体/附件：{{ group_stats.media_messages or 0 }}
-        </div>
-      </div>
-
-      <div class="card" style="grid-column: span 6;">
-        <h3>成员规模</h3>
-        <div class="hint">总成员：{{ group_stats.total_members or '-' }} ｜ Top5 发言榜见后页</div>
-      </div>
-    </div>
+<main>
+  <header>
+    <div class="label">QQ 聊天分析 · 群聊回顾</div>
+    <h1>{{ filename }}</h1>
+    {% if dates %}<p>{{ dates[0] }} 至 {{ dates[-1] }} · {{ dates|length }} 个活跃日</p>{% endif %}
+  </header>
+  <section class="grid metrics" aria-label="群聊概览">
+    <article>消息总量<strong>{{ stats.total_messages }}</strong></article>
+    <article>发言成员<strong>{{ stats.total_members }}</strong></article>
+    <article>活跃日均消息<strong>{{ stats.daily_average }}</strong></article>
+    <article>最活跃时段<strong>{{ '%02d:00'|format(stats.peak_hour) if stats.peak_hour is number else '—' }}</strong></article>
   </section>
-
-  <!-- 热词页：4 页，每页 2 个热词 -->
-  {% for p in hotword_pages %}
-  <section class="page">
-    <div class="header">
-      <div>
-        <div class="title">年度热词 · 第 {{ p.index }} / {{ hotword_pages|length }} 页</div>
-        <div class="hint">每页 2 个热词，每个热词展示 ≥5 条（若文本中不足则显示实际可匹配条数）</div>
-      </div>
-      <div class="meta">来源：群体分析热词 + 原文例句</div>
-    </div>
-
-    <div class="grid">
-      {% for w in p.words %}
-      <div class="word-block" style="grid-column: span 12;">
-        <div class="word-head">
-          <div class="word-title">
-            <span class="word">{{ w.word }}</span>
-            <span class="count">出现 {{ w.count }} 次（热词榜口径）</span>
-          </div>
-          <div class="chip"><span class="w">例句</span><span class="c">{{ (w.examples|length) }} 条</span></div>
-        </div>
-
-        {% if w.examples and w.examples|length > 0 %}
-        <ol class="examples">
-          {% for ex in w.examples %}
-          <li>
-            <div class="txt">{{ ex.content }}</div>
-            <div class="who">{{ ex.timestamp }} · {{ ex.sender }}{% if ex.qq %} ({{ ex.qq }}){% endif %}</div>
-          </li>
-          {% endfor %}
-        </ol>
-        {% else %}
-          <div class="hint">未找到包含该热词的文本消息（可能该热词主要来自切词/归一化差异）。</div>
-        {% endif %}
+  <p class="note">回复 {{ stats.reply_messages }} 条 · 提及 {{ stats.mention_messages }} 条 · 媒体 {{ stats.media_messages }} 条 · 撤回 {{ stats.recalled_messages }} 条 · 系统消息 {{ stats.system_messages }} 条</p>
+  <section class="grid">
+    <article>
+      <h3>发言最多的五位成员</h3>
+      {% for member in speakers %}
+      <div class="row item"><span>{{ loop.index }}　{{ member.name }}</span><span>{{ member.count }} 条</span></div>
+      {% else %}<p class="note">暂无成员记录</p>{% endfor %}
+    </article>
+    <article>
+      <h3>清晨与深夜</h3>
+      {% for period, leader in [('凌晨 0–5 时', night), ('早晨 6–9 时', morning)] %}
+      <div class="item">
+        <small>{{ period }}</small>
+        {% if leader %}
+        <div class="row"><strong>{{ leader.name }}</strong><span>{{ '%02d'|format(leader.hour) }} 时 · {{ leader.count }} 条</span></div>
+        {% else %}<p>暂无发言</p>{% endif %}
       </div>
       {% endfor %}
-    </div>
+      <p class="note">按整点分组，展示每个时段中单个小时跨天累计发言最多的成员。</p>
+    </article>
+  </section>
+  <h2>群聊热词</h2>
+  <p class="note">每个词最多展示五条聊天原文，已跳过系统消息和撤回消息。</p>
+  {% for pair in hotwords|batch(2) %}
+  <section class="grid">
+    {% for entry in pair %}
+    <article>
+      <h3 class="row"><span class="label">{{ entry.word }}</span><span>{{ entry.count }} 次</span></h3>
+      {% for example in entry.examples %}
+      <div class="item">
+        <strong>{{ example.sender }}</strong> <time>{{ example.timestamp }}</time>
+        <p>{{ example.content }}</p>
+      </div>
+      {% else %}<p class="note">未找到匹配的原文。</p>{% endfor %}
+    </article>
+    {% endfor %}
   </section>
   {% endfor %}
-
-  <!-- 榜单页 -->
-  <section class="page">
-    <div class="header">
-      <div>
-        <div class="title">群聊关键榜单</div>
-        <div class="hint">一眼看懂“谁最能聊、谁最会@、谁最夜猫子/早起鸟（近似）”</div>
-      </div>
-      <div class="meta">数据源：群体分析缓存（group）</div>
-    </div>
-
-    <div class="grid">
-      <div class="card" style="grid-column: span 12;">
-        <h3>Top 5 发言</h3>
-        {% if top_speakers and top_speakers|length > 0 %}
-        <div class="rank">
-          {% for u in top_speakers %}
-          <div class="rank-row">
-            <div class="no">#{{ loop.index }}</div>
-            <div class="name">{{ u.name }}{% if u.qq %} ({{ u.qq }}){% endif %}</div>
-            <div class="count">{{ u.count }} 条</div>
-          </div>
-          {% endfor %}
-        </div>
-        {% else %}
-          <div class="hint">暂无成员发言统计数据</div>
-        {% endif %}
-      </div>
-
-      <div class="card" style="grid-column: span 6;">
-        <h3>熬夜最多（近似）</h3>
-        {% if top_night_owl %}
-          <div class="kpi">{{ top_night_owl.name or top_night_owl.qq or '-' }}</div>
-          <div class="kpi-sub">在 {{ top_night_owl.hour }} 点的“小时冠军”里计数最高（{{ top_night_owl.count }} 条）</div>
-        {% else %}
-          <div class="hint">缺少凌晨时段统计</div>
-        {% endif %}
-      </div>
-
-      <div class="card" style="grid-column: span 6;">
-        <h3>早起最多（近似）</h3>
-        {% if top_early_bird %}
-          <div class="kpi">{{ top_early_bird.name or top_early_bird.qq or '-' }}</div>
-          <div class="kpi-sub">在 {{ top_early_bird.hour }} 点的“小时冠军”里计数最高（{{ top_early_bird.count }} 条）</div>
-        {% else %}
-          <div class="hint">缺少清晨时段统计</div>
-        {% endif %}
-      </div>
-
-      <div class="card" style="grid-column: span 12;">
-        <h3>@ 他人最多</h3>
-        {% if top_mention_sender %}
-          <div class="hint">{{ top_mention_sender.name or top_mention_sender.qq or '-' }}{% if top_mention_sender.qq %} ({{ top_mention_sender.qq }}){% endif %} · {{ top_mention_sender.count or 0 }} 条含@消息</div>
-        {% else %}
-          <div class="hint">暂无 @ 统计数据</div>
-        {% endif %}
-      </div>
-
-      <div class="card" style="grid-column: span 12;">
-        <h3>备注</h3>
-        <div class="hint">
-          - “熬夜/早起最多”当前采用 <b>每小时最活跃用户</b> 的统计做近似；若需要严格口径（按用户在时段内的总发言数），建议在群体分析缓存里增加“用户×小时”的分布矩阵。
-          <br>
-          - 若你希望导出 PNG，可在此 HTML 基础上接入浏览器截图（例如 Playwright）实现一键渲染。
-        </div>
-      </div>
-    </div>
-  </section>
-
+  <footer>生成于 {{ generated_at }} · 本报告包含成员昵称和聊天原文，请谨慎分享。</footer>
+</main>
 </body>
 </html>
