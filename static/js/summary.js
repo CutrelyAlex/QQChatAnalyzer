@@ -31,7 +31,29 @@ export async function ai({root,chat,params,api,signal}) {
   const [status,items] = await Promise.all([api('ai/status'),snapshots(api)])
   const {defaults,available,model} = status
   root.innerHTML = heading('智能总结','使用当前文件或已保存的分析生成总结。') +
-    `<div class="notice">${available ? '已配置模型 · '+esc(model) : '尚未配置模型服务。在 .env 中设置 OPENAI_API_KEY 并重启服务后可用。本地分析和报告导出不受影响。'}<br>推理强度 ${esc(defaults.reasoning_effort)} · 模型上下文窗口 ${num(defaults.model_context_window)} tokens</div>`
+    `<div class="notice">${available ? '已配置模型 · '+esc(model) : '尚未配置模型服务。在 .env 中设置 OPENAI_API_KEY 并重启服务后可用。本地分析和报告导出不受影响。'}<br>推理强度 ${esc(defaults.reasoning_effort)} · 模型上下文窗口 ${num(defaults.model_context_window)} tokens
+      <div class="row"><button type="button" id="verify" ${available ? '' : 'disabled'}>验证 API 连通性</button><span id="verification" role="status"></span></div>
+    </div>`
+  const verifyButton = root.querySelector('#verify')
+  const verification = root.querySelector('#verification')
+  verifyButton.onclick = async () => {
+    verifyButton.disabled = true
+    verification.textContent = '正在验证…'
+    try {
+      const form = root.querySelector('form')
+      const result = await api('ai/verify',{body:{
+        max_tokens:+form?.elements.max_tokens.value || defaults.max_tokens,
+        context_budget:+form?.elements.context_budget.value || defaults.context_budget,
+      }})
+      verification.textContent = result.ok
+        ? `API 已联通，模型返回 OK · ${num(result.elapsed_ms)} ms`
+        : `API 已联通，但模型未按要求返回 OK：${result.reply || '空回复'}`
+    } catch (error) {
+      verification.textContent = error.message
+    } finally {
+      verifyButton.disabled = !available
+    }
+  }
   if (!chat && !items.length) {
     root.insertAdjacentHTML('beforeend',empty('请先打开一份聊天文件或保存分析。','<button data-action="switch">选择聊天文件</button>'))
     return

@@ -1,11 +1,88 @@
 """在模型调用前检查个人总结的实际采样范围。"""
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from . import read_json
+
+
+def test_ai_api_verification_uses_minimal_prompt_and_summary_configuration(client, monkeypatch):
+    from src.config import Config
+    from src.ai_summarizer import AISummarizer
+
+    monkeypatch.setattr(Config, "OPENAI_API_KEY", "offline-test-only")
+    monkeypatch.setattr(Config, "OPENAI_API_BASE", "https://offline.invalid")
+    monkeypatch.setattr(Config, "OPENAI_MODEL", "deepseek-flash")
+    monkeypatch.setattr(Config, "OPENAI_REQUEST_TIMEOUT", 420)
+    monkeypatch.setattr(Config, "OPENAI_REASONING_EFFORT", "high")
+    monkeypatch.setattr(Config, "DEFAULT_CONTEXT_BUDGET", 512_000)
+    monkeypatch.setattr(Config, "DEFAULT_OUTPUT_TOKENS", 65_536)
+
+    fake = Mock()
+    fake.chat.completions.create.return_value = iter([
+        SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=" OK \n"))])
+    ])
+    initialized = {}
+
+    def create_client(self, api_key=None, base_url=None):
+        initialized.update(
+            model=self.model,
+            max_tokens=self.max_tokens,
+            context_budget=self.context_budget,
+            timeout=self.timeout,
+            reasoning_effort=self.reasoning_effort,
+            api_key=api_key,
+            base_url=base_url,
+        )
+        return fake
+
+    monkeypatch.setattr(AISummarizer, "_create_custom_client", create_client)
+    response = client.post("/api/ai/verify", json={
+        "max_tokens": 2_048, "context_budget": 100_000,
+    })
+
+    assert response.status_code == 200
+    assert response.get_json()["ok"] is True
+    assert response.get_json()["reply"] == "OK"
+    assert initialized == {
+        "model": "deepseek-flash",
+        "max_tokens": 2_048,
+        "context_budget": 100_000,
+        "timeout": 420,
+        "reasoning_effort": "high",
+        "api_key": "offline-test-only",
+        "base_url": "https://offline.invalid",
+    }
+    options = fake.chat.completions.create.call_args.kwargs
+    assert options["messages"] == [
+        {"role": "system", "content": "只回复OK"},
+        {"role": "user", "content": "只回复OK"},
+    ]
+    assert options["max_tokens"] == 2_048
+    assert options["reasoning_effort"] == "high"
+    assert options["stream"] is True
+
+
+def test_ai_api_verification_rejects_context_budget_over_model_window(client, monkeypatch):
+    from src.config import Config
+
+    monkeypatch.setattr(Config, "OPENAI_MODEL_CONTEXT_WINDOW", 1_000)
+    response = client.post("/api/ai/verify", json={
+        "max_tokens": 800, "context_budget": 300,
+    })
+
+    assert response.status_code == 400
+    assert "超过模型上下文窗口" in response.get_json()["error"]
+
+
+def test_ai_api_verification_requires_configured_key(client):
+    response = client.post("/api/ai/verify", json={})
+
+    assert response.status_code == 503
+    assert response.get_json()["connected"] is not True
 
 
 def test_ai_defaults_forward_reasoning_effort_without_sampling_parameters(client, monkeypatch):

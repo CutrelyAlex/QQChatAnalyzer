@@ -2,16 +2,18 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
+from time import perf_counter
 
 from flask import Blueprint, jsonify, request
 
 from src.config import Config
-from src.services.ai_context import prepare_ai_summary_context
+from src.services.ai_context import positive_int, prepare_ai_summary_context
 from src.repositories.conversation_repository import get_conversation
 
 
 logger = logging.getLogger(__name__)
 bp = Blueprint("ai", __name__)
+OK_CHECK_PROMPT = "只回复OK"
 
 
 @bp.get("/api/ai/status")
@@ -22,6 +24,87 @@ def ai_status():
                       reasoning_effort=Config.OPENAI_REASONING_EFFORT,
                       model_context_window=Config.OPENAI_MODEL_CONTEXT_WINDOW),
     )
+
+
+@bp.post("/api/ai/verify")
+def verify_ai_api():
+    """以与总结请求相同的模型配置发送最小连通性验证。"""
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify(success=False, connected=False, error="请求参数无效"), 400
+    try:
+        max_tokens = positive_int(
+            data.get("max_tokens"), default=Config.DEFAULT_OUTPUT_TOKENS, name="输出上限"
+        )
+        context_budget = positive_int(
+            data.get("context_budget"), default=Config.DEFAULT_CONTEXT_BUDGET, name="聊天样本预算"
+        )
+    except ValueError as exc:
+        return jsonify(success=False, connected=False, error=str(exc)), 400
+    if (max_tokens + context_budget + Config.AI_PROMPT_RESERVE_TOKENS
+            > Config.OPENAI_MODEL_CONTEXT_WINDOW):
+        return jsonify(
+            success=False,
+            connected=False,
+            error="聊天样本预算、提示词预留与输出上限超过模型上下文窗口",
+        ), 400
+    if not Config.OPENAI_API_KEY:
+        return jsonify(success=False, connected=False,
+                       error="AI服务未配置，请设置 OPENAI_API_KEY 环境变量"), 503
+
+    from src.ai_summarizer import AISummarizer
+
+    summarizer = AISummarizer(
+        model=Config.OPENAI_MODEL,
+        max_tokens=max_tokens,
+        api_key=Config.OPENAI_API_KEY,
+        base_url=Config.OPENAI_API_BASE,
+        context_budget=context_budget,
+        timeout=Config.OPENAI_REQUEST_TIMEOUT,
+        reasoning_effort=Config.OPENAI_REASONING_EFFORT,
+    )
+    if not summarizer.is_available():
+        return jsonify(success=False, connected=False,
+                       error="AI客户端未能初始化，请检查依赖和服务配置"), 503
+
+    started = perf_counter()
+    try:
+        stream = summarizer.client.chat.completions.create(
+            model=summarizer.model,
+            messages=[
+                {"role": "system", "content": OK_CHECK_PROMPT},
+                {"role": "user", "content": OK_CHECK_PROMPT},
+            ],
+            **summarizer.completion_options(),
+            stream=True,
+        )
+        reply_parts = []
+        for chunk in stream:
+            if chunk.choices and chunk.choices[0].delta.content:
+                reply_parts.append(chunk.choices[0].delta.content)
+        reply = "".join(reply_parts).strip()
+        return jsonify(
+            success=True,
+            connected=True,
+            ok=reply == "OK",
+            reply=reply[:200],
+            model=summarizer.model,
+            reasoning_effort=summarizer.reasoning_effort,
+            elapsed_ms=round((perf_counter() - started) * 1000),
+        )
+    except Exception as exc:
+        status_code = getattr(exc, "status_code", None)
+        logger.warning(
+            "AI API verification failed (%s, HTTP %s)",
+            type(exc).__name__,
+            status_code or "unknown",
+        )
+        detail = f"（HTTP {status_code}）" if status_code else ""
+        return jsonify(
+            success=False,
+            connected=False,
+            error=f"API请求失败 {type(exc).__name__}{detail}",
+        ), 502
 
 
 @bp.post("/api/ai/token-estimate")
