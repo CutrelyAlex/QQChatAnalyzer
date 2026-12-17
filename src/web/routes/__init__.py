@@ -3,11 +3,12 @@
 from flask import jsonify, render_template, request
 
 from src.repositories.conversation_repository import FileTooLarge
-from . import ai, analysis_cache, conversations, export, system
+from . import ai, analysis_cache, conversations, export, system, topics
 
 
 def register_routes(app):
     app.register_blueprint(conversations.bp)
+    app.register_blueprint(topics.bp)
     app.register_blueprint(ai.bp)
     app.register_blueprint(analysis_cache.bp)
     app.register_blueprint(export.bp)

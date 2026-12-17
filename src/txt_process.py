@@ -269,45 +269,32 @@ def _is_noise_token(word: str) -> bool:
     return False
 
 
-def cut_words(lines_to_process: List[str], top_words_num: int, nicknames: List[str] | None = None):
-    """热词提取：返回 (word_counts, words_top)。
-
-    约定：
-    - 新结构下输入一般是 clean_text；此处只做轻量 normalize_for_tokenize。
-    - 停用词来自 RemoveWords.remove_words。
-    """
-
-    # 避免在 import 阶段强依赖/强初始化
+def word_tokenizer(nicknames: Iterable[str] = ()):
+    """复用一组分词规则，批量分析时只准备一次停用词和昵称。"""
     import jieba
 
     from .RemoveWords import remove_words
 
-    word_counts = collections.Counter()
+    stops = frozenset(remove_words)
+    names = sorted({n.strip() for n in nicknames if n and n.strip()}, key=len, reverse=True)
 
-    sorted_nicknames: List[str] = []
-    if nicknames:
-        sorted_nicknames = sorted({n.strip() for n in nicknames if n and str(n).strip()}, key=len, reverse=True)
+    def tokens(line):
+        if names and '@' in line:
+            line = remove_nicknames_with_at(line, names)
+        for word in jieba.cut(normalize_for_tokenize(line), cut_all=False):
+            if len(word) > 1 and word not in stops and not _is_noise_token(word):
+                yield word
 
-    has_mentions = bool(sorted_nicknames)
+    return tokens
 
-    for s in lines_to_process:
-        if not s:
-            continue
 
-        s_cleaned = normalize_for_tokenize(
-            s,
-            nicknames=sorted_nicknames if has_mentions else None,
-            assume_clean=True,
-        )
-
-        word_counts.update(
-            word
-            for word in jieba.cut(s_cleaned, cut_all=False)
-            if len(word) > 1 and word not in remove_words and (not _is_noise_token(word))
-        )
-
-    words_top = word_counts.most_common(int(top_words_num or 0))
-    return word_counts, words_top
+def cut_words(lines_to_process: Iterable[str], top_words_num: int, nicknames: List[str] | None = None):
+    tokens = word_tokenizer(nicknames or ())
+    counts = collections.Counter()
+    for line in lines_to_process:
+        if line:
+            counts.update(tokens(line))
+    return counts, counts.most_common(int(top_words_num or 0))
 
 
 def extract_mentions(content: str) -> list[str]:

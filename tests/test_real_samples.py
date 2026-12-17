@@ -35,6 +35,19 @@ def test_all_local_json_samples_through_analysis_routes():
         assert group_data["total_members"] == len(chat.participants)
         assert group_data["element_totals"]
 
+        trends = client.get("/api/topics/trends", query_string={"file": path.name})
+        assert trends.status_code == 200
+        points = trends.get_json()["data"]["points"]
+        assert points and 0 < sum(p["total"] for p in points) <= chat.message_count_raw
+        assert all(0 <= p["count"] <= p["total"] for p in points)
+        relays = client.get("/api/topics/relays", query_string={"file": path.name})
+        assert relays.status_code == 200
+        data = relays.get_json()["data"]
+        assert len(data["items"]) == min(6, data["total"])
+        for discussion in data["items"]:
+            assert 3 <= len(discussion["turns"]) <= 30
+            assert discussion["people"] >= 2 and discussion["words"]
+
         personal = client.get(
             f"/api/personal/{quote(chat.participants[0].participant_id, safe='')}",
             query_string={"file": path.name},
