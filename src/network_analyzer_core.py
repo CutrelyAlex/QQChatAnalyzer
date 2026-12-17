@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .network_metrics import calculate_centrality_measures, compute_network_metrics, detect_communities
 from .network_stats import NetworkStats
-from .network_text import calc_pair_similarity, messages_related, undirected_pair
+from .network_text import calc_pair_similarity, messages_related, tokenize_network_text, undirected_pair
 from .txt_process import parse_timestamp
 
 
@@ -85,11 +85,18 @@ class NetworkAnalyzer:
     def _extract_conversations(self) -> Dict[Tuple[str, str], float]:
         conversations = defaultdict(float)
 
+        # Every message can be visited as the first message and as many as 50
+        # times as a follow-up. Parse each usable timestamp once per analysis.
+        parsed_times = [
+            None if msg.get('is_system') or msg.get('is_recalled') else self._parse_time(msg.get('time', ''))
+            for msg in self.messages
+        ]
+
         for index, msg1 in enumerate(self.messages):
             if msg1.get('is_system') or msg1.get('is_recalled'):
                 continue
             qq1 = msg1.get('qq', '')
-            time1 = self._parse_time(msg1.get('time', ''))
+            time1 = parsed_times[index]
 
             if not time1 or not qq1:
                 continue
@@ -100,7 +107,7 @@ class NetworkAnalyzer:
                 if msg2.get('is_system') or msg2.get('is_recalled'):
                     continue
                 qq2 = msg2.get('qq', '')
-                time2 = self._parse_time(msg2.get('time', ''))
+                time2 = parsed_times[next_index]
 
                 if not time2 or not qq2 or qq1 == qq2:
                     continue
@@ -172,26 +179,72 @@ class NetworkAnalyzer:
             if qq and len(content) > 2:
                 user_contents[qq].append(content)
 
-        user_pairs = list(combinations(user_contents.keys(), 2))
-        if self.enable_parallel and len(user_pairs) > 100:
-            return self._analyze_similarity_parallel(user_contents, user_pairs)
-        return self._analyze_similarity_sequential(user_contents, user_pairs)
+        # Aggregate each member's tokens once, then use an inverted index to
+        # skip pairs whose Jaccard similarity must be zero.
+        user_word_sets = {
+            qq: {
+                token
+                for content in contents
+                for token in tokenize_network_text(content)
+            }
+            for qq, contents in user_contents.items()
+            if len(contents) >= 2
+        }
+        if not user_word_sets:
+            return {}
 
-    def _analyze_similarity_sequential(self, user_contents: Dict[str, List[str]], user_pairs: List[Tuple[str, str]]) -> Dict:
+        member_order = {qq: index for index, qq in enumerate(user_contents)}
+        token_members = defaultdict(list)
+        for qq, words in user_word_sets.items():
+            for word in words:
+                token_members[word].append(qq)
+
+        candidate_set = set()
+        for members in token_members.values():
+            candidate_set.update(combinations(members, 2))
+
+        user_pairs = [
+            undirected_pair(*pair)
+            for pair in sorted(
+                candidate_set,
+                key=lambda pair: (member_order[pair[0]], member_order[pair[1]]),
+            )
+        ]
+        if not user_pairs:
+            return {}
+        if self.enable_parallel and len(user_pairs) > 100:
+            return self._analyze_similarity_parallel(user_contents, user_pairs, user_word_sets)
+        return self._analyze_similarity_sequential(user_contents, user_pairs, user_word_sets)
+
+    def _analyze_similarity_sequential(
+        self,
+        user_contents: Dict[str, List[str]],
+        user_pairs: List[Tuple[str, str]],
+        user_word_sets: Optional[Dict[str, set[str]]] = None,
+    ) -> Dict:
         similarities = {}
         for candidate in user_pairs:
-            pair, similarity = calc_pair_similarity(candidate, user_contents)
+            pair, similarity = calc_pair_similarity(candidate, user_contents, user_word_sets)
             if similarity > self.similarity_threshold:
                 similarities[pair] = similarity
 
         return similarities
 
-    def _analyze_similarity_parallel(self, user_contents: Dict[str, List[str]], user_pairs: List[Tuple[str, str]]) -> Dict:
+    def _analyze_similarity_parallel(
+        self,
+        user_contents: Dict[str, List[str]],
+        user_pairs: List[Tuple[str, str]],
+        user_word_sets: Optional[Dict[str, set[str]]] = None,
+    ) -> Dict:
         try:
             from functools import partial
             from multiprocessing import Pool, cpu_count
 
-            calc_func = partial(calc_pair_similarity, user_contents=user_contents)
+            calc_func = partial(
+                calc_pair_similarity,
+                user_contents=user_contents,
+                user_word_sets=user_word_sets,
+            )
             num_processes = max(1, min(cpu_count() - 1, 4))
             with Pool(num_processes) as pool:
                 results = pool.map(calc_func, user_pairs, chunksize=10)
@@ -203,7 +256,7 @@ class NetworkAnalyzer:
             return similarities
         except Exception as exc:
             print(f"Parallel processing failed: {exc}, falling back to sequential")
-            return self._analyze_similarity_sequential(user_contents, user_pairs)
+            return self._analyze_similarity_sequential(user_contents, user_pairs, user_word_sets)
 
     def _calculate_interaction_weights(self, conversations: Dict, content_similarities: Dict) -> Dict[Tuple[str, str], float]:
         weights = defaultdict(float)

@@ -60,7 +60,11 @@ def undirected_pair(qq1: str, qq2: str) -> Tuple[str, str]:
     return (qq1, qq2) if qq1 <= qq2 else (qq2, qq1)
 
 
-def calc_pair_similarity(pair: Tuple[str, str], user_contents: Dict[str, List[str]]) -> tuple[Tuple[str, str], float]:
+def calc_pair_similarity(
+    pair: Tuple[str, str],
+    user_contents: Dict[str, List[str]],
+    user_word_sets: Dict[str, set[str]] | None = None,
+) -> tuple[Tuple[str, str], float]:
     pair = undirected_pair(*pair)
     qq1, qq2 = pair
     contents1 = user_contents.get(qq1, [])
@@ -69,5 +73,11 @@ def calc_pair_similarity(pair: Tuple[str, str], user_contents: Dict[str, List[st
     if len(contents1) < 2 or len(contents2) < 2:
         return pair, 0.0
 
-    similarity = calculate_user_similarity(contents1, contents2)
+    if user_word_sets is None:
+        similarity = calculate_user_similarity(contents1, contents2)
+    else:
+        words1 = user_word_sets.get(qq1, set())
+        words2 = user_word_sets.get(qq2, set())
+        union_size = len(words1 | words2)
+        similarity = len(words1 & words2) / union_size if union_size else 0.0
     return pair, similarity
