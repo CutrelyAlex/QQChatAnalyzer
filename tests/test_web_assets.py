@@ -44,6 +44,8 @@ def test_home_static_assets(client):
         "/static/img/mark.svg", "/static/img/library.svg", "/static/css/analysis.css", "/static/css/topics.css",
         "/static/js/app.js", "/static/js/graph.js", "/static/js/summary.js", "/static/js/topics.js",
     } <= loaded.keys()
+    summary = loaded["/static/js/summary.js"]
+    assert "temperature" not in summary and "top_p" not in summary
 
 
 def test_module_syntax(client):

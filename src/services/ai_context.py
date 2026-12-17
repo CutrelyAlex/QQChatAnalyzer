@@ -5,16 +5,16 @@ from src.repositories.conversation_repository import get_conversation, safe_chat
 from src.services import analysis
 
 
-def clamp_float(value, *, default: float, min_value: float, max_value: float) -> float:
+def positive_int(value, *, default: int, name: str) -> int:
+    if value is None:
+        return default
     try:
-        v = float(value)
-    except Exception:
-        return float(default)
-    if v < min_value:
-        return float(min_value)
-    if v > max_value:
-        return float(max_value)
-    return float(v)
+        result = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} 必须为正整数") from None
+    if result < 1:
+        raise ValueError(f"{name} 必须为正整数")
+    return result
 
 
 def normalize_ai_summary_type(t: str) -> str:
@@ -64,21 +64,15 @@ def prepare_ai_summary_context(data: dict) -> dict:
     """解析请求 -> 解析缓存 -> 加载消息 -> 得到 stats/group/network dict。"""
 
     # 输出长度与采样预算
-    max_tokens = data.get('max_tokens', Config.DEFAULT_OUTPUT_TOKENS)
-    context_budget = data.get('context_budget', Config.DEFAULT_CONTEXT_BUDGET)
-
-    temperature = clamp_float(
-        data.get('temperature', Config.DEFAULT_TEMPERATURE),
-        default=Config.DEFAULT_TEMPERATURE,
-        min_value=0.0,
-        max_value=2.0,
+    max_tokens = positive_int(
+        data.get('max_tokens'), default=Config.DEFAULT_OUTPUT_TOKENS, name='输出上限'
     )
-    top_p = clamp_float(
-        data.get('top_p', data.get('topP', Config.DEFAULT_TOP_P)),
-        default=Config.DEFAULT_TOP_P,
-        min_value=0.0,
-        max_value=1.0,
+    context_budget = positive_int(
+        data.get('context_budget'), default=Config.DEFAULT_CONTEXT_BUDGET, name='聊天样本预算'
     )
+    total_context = max_tokens + context_budget + Config.AI_PROMPT_RESERVE_TOKENS
+    if total_context > Config.OPENAI_MODEL_CONTEXT_WINDOW:
+        raise ValueError('聊天样本预算、提示词预留与输出上限超过模型上下文窗口')
 
     summary_type, filename, cached_data = load_ai_cached_data(data)
     summary_type = normalize_ai_summary_type(summary_type)
@@ -137,8 +131,6 @@ def prepare_ai_summary_context(data: dict) -> dict:
         'qq': qq,
         'max_tokens': max_tokens,
         'context_budget': context_budget,
-        'temperature': temperature,
-        'top_p': top_p,
         'messages': messages,
         'chat_sample': chat_sample,
         'stats': stats_dict,

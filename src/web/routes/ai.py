@@ -19,7 +19,8 @@ def ai_status():
     return jsonify(
         success=True, available=bool(Config.OPENAI_API_KEY), model=Config.OPENAI_MODEL,
         defaults=dict(max_tokens=Config.DEFAULT_OUTPUT_TOKENS, context_budget=Config.DEFAULT_CONTEXT_BUDGET,
-                      temperature=Config.DEFAULT_TEMPERATURE, top_p=Config.DEFAULT_TOP_P),
+                      reasoning_effort=Config.OPENAI_REASONING_EFFORT,
+                      model_context_window=Config.OPENAI_MODEL_CONTEXT_WINDOW),
     )
 
 
@@ -54,8 +55,7 @@ def generate_summary():
             base_url=Config.OPENAI_API_BASE,
             context_budget=ctx['context_budget'],
             timeout=int(Config.OPENAI_REQUEST_TIMEOUT),
-            temperature=ctx['temperature'],
-            top_p=ctx['top_p'],
+            reasoning_effort=Config.OPENAI_REASONING_EFFORT,
         )
 
         prompts = summarizer.build_prompts(
@@ -82,8 +82,7 @@ def generate_summary():
                 'filename': ctx.get('filename'),
                 'summary_type': prompts.get('normalized_type') or ctx.get('summary_type'),
                 'model': summarizer.model,
-                'temperature': summarizer.temperature,
-                'top_p': summarizer.top_p,
+                'reasoning_effort': summarizer.reasoning_effort,
                 'max_tokens': ctx.get('max_tokens'),
                 'context_budget': ctx.get('context_budget'),
                 'messages': [
@@ -110,7 +109,7 @@ def generate_summary():
         logger.info(
             f"Generating {prompts['normalized_type']} AI summary for {ctx.get('filename')} "
             f"(max_tokens={ctx['max_tokens']}, context_budget={ctx['context_budget']}, "
-            f"temperature={summarizer.temperature}, top_p={summarizer.top_p})"
+            f"reasoning_effort={summarizer.reasoning_effort})"
         )
 
         response = summarizer.client.chat.completions.create(
@@ -119,9 +118,7 @@ def generate_summary():
                 {"role": "system", "content": prompts['system_prompt']},
                 {"role": "user", "content": prompts['user_prompt']},
             ],
-            max_tokens=summarizer.max_tokens,
-            temperature=summarizer.temperature,
-            top_p=summarizer.top_p,
+            **summarizer.completion_options(),
         )
 
         summary = response.choices[0].message.content if response.choices else ''
@@ -132,8 +129,7 @@ def generate_summary():
             'summary': summary or '',
             'tokens_used': tokens_used,
             'model': summarizer.model,
-            'temperature': summarizer.temperature,
-            'top_p': summarizer.top_p,
+            'reasoning_effort': summarizer.reasoning_effort,
             'error': ''
         })
 
@@ -167,8 +163,7 @@ def generate_summary_stream():
             base_url=Config.OPENAI_API_BASE,
             context_budget=ctx['context_budget'],
             timeout=int(Config.OPENAI_REQUEST_TIMEOUT),
-            temperature=ctx['temperature'],
-            top_p=ctx['top_p'],
+            reasoning_effort=Config.OPENAI_REASONING_EFFORT,
         )
 
         if not summarizer.is_available():
@@ -186,7 +181,7 @@ def generate_summary_stream():
 
         def generate():
             try:
-                yield f"data: {json.dumps({'type': 'start', 'model': summarizer.model, 'temperature': summarizer.temperature, 'top_p': summarizer.top_p})}\n\n"
+                yield f"data: {json.dumps({'type': 'start', 'model': summarizer.model, 'reasoning_effort': summarizer.reasoning_effort})}\n\n"
 
                 stream = summarizer.client.chat.completions.create(
                     model=summarizer.model,
@@ -194,9 +189,7 @@ def generate_summary_stream():
                         {"role": "system", "content": prompts['system_prompt']},
                         {"role": "user", "content": prompts['user_prompt']},
                     ],
-                    max_tokens=summarizer.max_tokens,
-                    temperature=summarizer.temperature,
-                    top_p=summarizer.top_p,
+                    **summarizer.completion_options(),
                     stream=True,
                 )
 

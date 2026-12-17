@@ -8,6 +8,41 @@ import pytest
 from . import read_json
 
 
+def test_ai_defaults_forward_reasoning_effort_without_sampling_parameters(client, monkeypatch):
+    from src.config import Config
+    from src.ai_summarizer import AISummarizer
+
+    monkeypatch.setattr(Config, "OPENAI_API_KEY", "offline-test-only")
+    monkeypatch.setattr(Config, "OPENAI_API_BASE", "https://offline.invalid")
+    monkeypatch.setattr(Config, "OPENAI_MODEL", "deepseek-flash")
+    monkeypatch.setattr(Config, "OPENAI_REQUEST_TIMEOUT", 420)
+    monkeypatch.setattr(Config, "OPENAI_REASONING_EFFORT", "high")
+    monkeypatch.setattr(Config, "OPENAI_MODEL_CONTEXT_WINDOW", 1_000_000)
+    monkeypatch.setattr(Config, "DEFAULT_CONTEXT_BUDGET", 512_000)
+    monkeypatch.setattr(Config, "DEFAULT_OUTPUT_TOKENS", 65_536)
+
+    fake = Mock()
+    fake.chat.completions.create.return_value = iter(())
+    monkeypatch.setattr(AISummarizer, "_create_custom_client", lambda *a, **kw: fake)
+
+    status = client.get("/api/ai/status").get_json()
+    assert status["defaults"] == {
+        "max_tokens": 65_536,
+        "context_budget": 512_000,
+        "reasoning_effort": "high",
+        "model_context_window": 1_000_000,
+    }
+
+    response = client.post("/api/ai/summary/stream", json={
+        "type": "group", "filename": "demo.json", "temperature": 0.2, "top_p": 0.1,
+    }, buffered=True)
+    assert response.status_code == 200
+    options = fake.chat.completions.create.call_args.kwargs
+    assert options["max_tokens"] == 65_536
+    assert options["reasoning_effort"] == "high"
+    assert "temperature" not in options and "top_p" not in options
+
+
 @pytest.mark.parametrize("via_cache", [False, True], ids=["direct", "cached"])
 def test_personal_prompt_scope(client, monkeypatch, via_cache):
     from src.config import Config

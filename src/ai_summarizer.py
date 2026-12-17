@@ -2,12 +2,12 @@
 AI总结模块 - 使用OpenAI生成创意风格的聊天总结
 """
 
-import os
 import json
 import logging
 from typing import Dict, List, Any, Optional
 from collections import defaultdict
 
+from .config import Config
 from .prompts import get_system_prompt
 from .domain.models import Message
 from .services.token_estimator import estimate_tokens
@@ -20,16 +20,10 @@ class AISummarizer:
     支持完整聊天记录的智能稀疏切分
     """
     
-    # 上下文Token预算分配（基于模型最大上下文）
-    DEFAULT_CONTEXT_BUDGET = 60000  # 默认聊天样本Token预算
-    PROMPT_RESERVE = 5000           # 为系统提示词和统计数据保留的Token
-
-    MIN_CHAT_BUDGET_TOKENS = 200
-    
-    def __init__(self, model: str = None, max_tokens: int = 2000, 
+    def __init__(self, model: str = None, max_tokens: int = None,
                  api_key: str = None, base_url: str = None,
                  context_budget: int = None, timeout: int = None,
-                 temperature: Optional[float] = None, top_p: Optional[float] = None):
+                 reasoning_effort: str = None):
         """
         初始化AI总结器
         
@@ -38,28 +32,15 @@ class AISummarizer:
             max_tokens: 生成的最大token数（输出）
             api_key: OpenAI API密钥（可选，使用环境变量如未提供）
             base_url: OpenAI API基础URL（可选，使用环境变量如未提供）
-            context_budget: 聊天记录的Token预算（输入），默认60000
-            timeout: API请求超时时间（秒），从请求发送到完全接收响应，默认30秒
-            temperature: 生成温度参数（0-2），默认 0.8
-            top_p: nucleus sampling 参数（0-1），默认 0.9
+            context_budget: 聊天记录的Token预算（输入）
+            timeout: API请求超时时间（秒）
+            reasoning_effort: 推理强度，使用模型服务支持的档位
         """
-        self.model = model or os.environ.get('OPENAI_MODEL', 'gpt-4o-mini')
-        self.max_tokens = max_tokens
-        self.context_budget = context_budget or self.DEFAULT_CONTEXT_BUDGET
-        self.timeout = timeout or int(os.environ.get('OPENAI_REQUEST_TIMEOUT', 30))
-
-        self.temperature = self._clamp_float(
-            temperature if temperature is not None else float(os.environ.get('OPENAI_TEMPERATURE', 0.8)),
-            min_value=0.0,
-            max_value=2.0,
-            default=0.8,
-        )
-        self.top_p = self._clamp_float(
-            top_p if top_p is not None else float(os.environ.get('OPENAI_TOP_P', 0.9)),
-            min_value=0.0,
-            max_value=1.0,
-            default=0.9,
-        )
+        self.model = model or Config.OPENAI_MODEL
+        self.max_tokens = Config.DEFAULT_OUTPUT_TOKENS if max_tokens is None else int(max_tokens)
+        self.context_budget = Config.DEFAULT_CONTEXT_BUDGET if context_budget is None else int(context_budget)
+        self.timeout = Config.OPENAI_REQUEST_TIMEOUT if timeout is None else int(timeout)
+        self.reasoning_effort = (reasoning_effort or Config.OPENAI_REASONING_EFFORT).strip().lower()
         
         self.client = self._create_custom_client(api_key, base_url)
 
@@ -69,8 +50,8 @@ class AISummarizer:
             from openai import OpenAI
             
             # 使用提供的或环境变量中的值
-            final_api_key = api_key or os.environ.get('OPENAI_API_KEY', '')
-            final_base_url = base_url or os.environ.get('OPENAI_API_BASE', '')
+            final_api_key = api_key or Config.OPENAI_API_KEY
+            final_base_url = base_url or Config.OPENAI_API_BASE
             
             if not final_api_key:
                 return None
@@ -96,30 +77,13 @@ class AISummarizer:
         """检查AI服务是否可用"""
         return self.client is not None
 
-    @staticmethod
-    def _clamp_float(value: Any, min_value: float, max_value: float, default: float) -> float:
-        """尽量将 value 转为 float 并限制到区间内；失败则返回 default。"""
-        try:
-            v = float(value)
-        except Exception:
-            return float(default)
-        if v < min_value:
-            return float(min_value)
-        if v > max_value:
-            return float(max_value)
-        return float(v)
+    def completion_options(self) -> Dict[str, Any]:
+        """返回同步与流式请求共用的生成参数。"""
+        return {
+            'max_tokens': self.max_tokens,
+            'reasoning_effort': self.reasoning_effort,
+        }
     
-    def _chat_budget_tokens(self) -> int:
-        """为聊天样本分配 token 预算。
-        """
-        try:
-            cb = int(self.context_budget or 0)
-        except Exception:
-            cb = 0
-        if cb <= 0:
-            return 0
-        return max(self.MIN_CHAT_BUDGET_TOKENS, int(cb * 0.2))
-
     @staticmethod
     def _element_counts_to_tokens(element_counts: Dict[Any, Any]) -> str:
         """把 element_counts 转成可读的“占位符式原文”。
@@ -200,12 +164,8 @@ class AISummarizer:
         if not messages:
             return ""
         
-        # 可用于聊天记录的Token预算
-        reserve = min(int(self.PROMPT_RESERVE), max(0, int(self.context_budget) - self._chat_budget_tokens()))
-        available_budget = max(0, int(self.context_budget) - reserve)
-
-        if available_budget <= 0:
-            available_budget = max(1, self._chat_budget_tokens())
+        # context_budget 专指聊天样本，系统提示词与统计内容另行预留。
+        available_budget = max(1, int(self.context_budget))
         
         # 如果指定了target_qq，先过滤消息
         if target_qq:
