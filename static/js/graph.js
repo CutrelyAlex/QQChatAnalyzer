@@ -3,6 +3,50 @@ import {saveButton,enableSave} from './insights.js'
 
 const colors = ['#5269ef','#15a99c','#ed9651','#9b6dda','#ee7794','#468abc']
 
+// 分层展示无向关系网：先以加权连接数较高的成员为根，再按最短连接距离分层。
+function hierarchyLevels(nodes, edges) {
+  const byId = new Map(nodes.map(node=>[node.id,node]))
+  const neighbors = new Map(nodes.map(node=>[node.id,[]]))
+  const strengths = new Map(nodes.map(node=>[node.id,0]))
+  for (const edge of edges) {
+    if (!neighbors.has(edge.from) || !neighbors.has(edge.to)) continue
+    const weight = Number(edge.value) || 0
+    neighbors.get(edge.from).push({id:edge.to,weight})
+    neighbors.get(edge.to).push({id:edge.from,weight})
+    strengths.set(edge.from,strengths.get(edge.from)+weight)
+    strengths.set(edge.to,strengths.get(edge.to)+weight)
+  }
+
+  const compareNames = (left,right) => {
+    const leftName = String(byId.get(left)?.label ?? left)
+    const rightName = String(byId.get(right)?.label ?? right)
+    return leftName.localeCompare(rightName,'zh-CN') || String(left).localeCompare(String(right))
+  }
+  const roots = [...neighbors.keys()].sort((left,right)=>
+    strengths.get(right)-strengths.get(left) || compareNames(left,right))
+  const remaining = new Set(roots)
+  const levels = new Map()
+
+  for (const root of roots) {
+    if (!remaining.has(root)) continue
+    remaining.delete(root)
+    levels.set(root,0)
+    const queue = [root]
+    for (let cursor=0;cursor<queue.length;cursor++) {
+      const current = queue[cursor]
+      const next = neighbors.get(current).slice().sort((left,right)=>
+        right.weight-left.weight || compareNames(left.id,right.id))
+      for (const neighbor of next) {
+        if (!remaining.has(neighbor.id)) continue
+        remaining.delete(neighbor.id)
+        levels.set(neighbor.id,levels.get(current)+1)
+        queue.push(neighbor.id)
+      }
+    }
+  }
+  return levels
+}
+
 // 移动视口逐块重绘矢量图，保留标签清晰度，并在完成后恢复浏览位置。
 async function exportPNG(graph, host, factor, api, signal) {
   const canvas = host.querySelector('canvas')
@@ -50,7 +94,7 @@ export async function network(ctx) {
       <div id="stage" class="stack">
         <div class="spread">
           <div class="row"><label class="search">${icon('search')}<input type="search" aria-label="定位成员" placeholder="昵称或成员 ID"></label>
-          <select aria-label="图谱布局" id="layout"><option value="force">自由布局</option><option value="circle">环形布局</option><option value="tree">层次布局</option></select></div>
+          <select aria-label="图谱布局" id="layout"><option value="force">自由布局</option><option value="circle">环形布局</option><option value="tree">中心层级</option></select></div>
           <div class="row"><button class="icon" id="fit" title="适应视图" aria-label="适应视图">${icon('fit')}</button>
           <button class="icon" id="full" title="切换全屏" aria-label="切换全屏">${icon('full')}</button>
           <select id="scale" aria-label="导出倍率"><option value="1">原图</option><option value="2">2 倍</option><option value="3">3 倍</option><option value="4">4 倍</option></select>
@@ -87,17 +131,25 @@ export async function network(ctx) {
   signal.addEventListener('abort',()=>graph?.destroy(),{once:true})
   function build(layout) {
     graph?.destroy()
+    const levels = layout==='tree' ? hierarchyLevels(d.nodes,d.edges) : null
     const nodes = d.nodes.map(({id,label,value},i)=>{
       const a = 2*Math.PI*i/d.nodes.length
       const r = Math.max(200, d.nodes.length*18)
       const pos = layout==='circle' ? {x:r*Math.cos(a),y:r*Math.sin(a)} : {}
-      return {id,label,value,...pos,color:colors[(groups.get(id) || 0)%colors.length]}
+      const level = levels?.get(id)
+      const title = `${label} (${id})${level === undefined ? '' : ` · 距核心 ${level} 层`}`
+      return {id,label,value,title,...pos,...(level === undefined ? {} : {level}),color:colors[(groups.get(id) || 0)%colors.length]}
     })
     const edges = d.edges.map(({from,to,value},id)=>({id,from,to,value}))
     graph = new vis.Network(host,{nodes,edges},{
       nodes:{shape:'dot',font:{color:'#273555',size:15,strokeWidth:3,strokeColor:'#fff'},borderWidth:0,scaling:{min:8,max:25}},
-      edges:{color:{color:'#c3cde3',highlight:'#4f67e8'},smooth:false,scaling:{min:.6,max:4}},
-      layout:{randomSeed:19,hierarchical:layout==='tree' ? {enabled:true,sortMethod:'hubsize',nodeSpacing:160} : false},
+      edges:{color:{color:'#c3cde3',highlight:'#4f67e8'},
+        smooth:layout==='tree' ? {enabled:true,type:'cubicBezier',forceDirection:'vertical',roundness:.35} : false,
+        scaling:{min:.6,max:4}},
+      layout:{randomSeed:19,hierarchical:layout==='tree' ? {
+        enabled:true,direction:'UD',sortMethod:'hubsize',shakeTowards:'roots',
+        levelSeparation:150,nodeSpacing:120,treeSpacing:180,edgeMinimization:true,blockShifting:true,
+      } : false},
       physics:layout==='force' ? {stabilization:{iterations:160},barnesHut:{gravitationalConstant:-4300,springLength:145}} : false,
       interaction:{hover:true},
     })
@@ -111,7 +163,12 @@ export async function network(ctx) {
     describe()
   }
   function describe(id) {
-    if (!id) { info.textContent = '点击图中成员或输入关键词定位。'; return }
+    if (!id) {
+      info.textContent = layout.value==='tree'
+        ? '层级视图以每个关系圈子的核心成员为起点，层级表示连接距离，不代表身份等级。'
+        : '点击图中成员或输入关键词定位。'
+      return
+    }
     const links = d.edges.filter(e=>e.from===id || e.to===id).sort((a,b)=>b.value-a.value)
     info.innerHTML = `<button class="link">${esc(names.get(id))} ${icon('personal')}</button><span>关联 ${links.length} 人</span>` +
       links.slice(0,5).map(e=>`<span class="tag">${esc(names.get(e.from===id ? e.to : e.from))} · ${num(e.value)}</span>`).join('')
