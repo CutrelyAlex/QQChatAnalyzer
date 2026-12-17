@@ -9,10 +9,12 @@
 
 from __future__ import annotations
 
-import json
 import os
 from dataclasses import replace
 from datetime import datetime, timezone
+from ijson import items as parse_json_items
+from ijson import parse as parse_json_events
+from ijson.common import ObjectBuilder
 from typing import Any, Dict, List, Optional, Tuple
 
 from .core import extract_sender_identity, merge_display_name
@@ -318,64 +320,65 @@ def _participant_from_sender(sender: Dict[str, Any]) -> Participant:
     )
 
 
+def _read_json_root_data(file_path: str) -> Dict[str, Any]:
+    """读取根节点元信息，保留原始 JSON 中字段的任意顺序。"""
+    root_data: Dict[str, Any] = {}
+    with open(file_path, "rb") as f:
+        events = parse_json_events(f, use_float=True)
+        try:
+            prefix, event, _value = next(events)
+        except StopIteration:
+            raise ValueError("JSON 根节点不是对象（dict）") from None
+        if prefix != "" or event != "start_map":
+            raise ValueError("JSON 根节点不是对象（dict）")
+
+        messages_started = False
+        target = None
+        end_event = None
+        builder = None
+        for prefix, event, value in events:
+            if target is not None:
+                builder.event(event, value)
+                if prefix == target and event == end_event:
+                    root_data[target] = builder.value
+                    target = end_event = builder = None
+                continue
+
+            if prefix in ("chatInfo", "statistics"):
+                if event in ("start_map", "start_array"):
+                    target = prefix
+                    end_event = "end_map" if event == "start_map" else "end_array"
+                    builder = ObjectBuilder()
+                    builder.event(event, value)
+                elif event in ("number", "string", "boolean", "null"):
+                    root_data[prefix] = value
+            elif prefix == "messages" and event == "start_array":
+                messages_started = True
+                if "chatInfo" in root_data and "statistics" in root_data:
+                    break
+
+        if not messages_started:
+            raise ValueError("JSON 中缺少 messages 列表")
+
+    return root_data
+
+
+def _iter_json_messages(file_path: str):
+    """逐条产出 messages 数组内容，不构造整个消息列表。"""
+    with open(file_path, "rb") as f:
+        yield from enumerate(parse_json_items(f, "messages.item", use_float=True))
+
+
 def load_conversation_from_json(file_path: str) -> Tuple[Conversation, List[str]]:
     warnings: List[str] = []
-
-    with open(file_path, "r", encoding="utf-8") as f:
-        root = json.load(f)
-
-    if not isinstance(root, dict):
-        raise ValueError("JSON 根节点不是对象（dict）")
-
-    msgs = root.get("messages")
-    if not isinstance(msgs, list):
-        raise ValueError("JSON 中缺少 messages 列表")
+    root = _read_json_root_data(file_path)
 
     conversation_id, title, ctype = _guess_conversation_meta(root, file_path)
     conv = Conversation(conversation_id=conversation_id, type=ctype, title=title)
 
-    # 只保留必要的会话级信息：chatInfo + statistics(可信字段)
-    stats = root.get("statistics") if isinstance(root.get("statistics"), dict) else None
-    trusted_stats: Dict[str, Any] = {}
-    if isinstance(stats, dict):
-        trusted_stats["totalMessages"] = safe_int(stats.get("totalMessages"))
-        trusted_stats["senders"] = stats.get("senders")
-        trusted_stats["resources"] = stats.get("resources")
-
-        # timeRange/messageTypes 暂不可信：但预留接口（空/unknown 则跳过）
-        tr = stats.get("timeRange")
-        if isinstance(tr, dict):
-            start = _norm_name(tr.get("start"))
-            end = _norm_name(tr.get("end"))
-            if start and end:
-                trusted_stats["timeRange"] = tr
-
-        mt = stats.get("messageTypes")
-        if isinstance(mt, dict):
-            # exporter 里可能只有 unknown
-            keys = {str(k).lower() for k in mt.keys()}
-            if keys and keys != {"unknown"}:
-                # 只保留我们关心的四类统计（totalSize 不可信，因此不依赖）
-                keep: Dict[str, int] = {}
-                for k in ("image", "audio", "video", "file"):
-                    v = safe_int(mt.get(k))
-                    if v is not None and v > 0:
-                        keep[k] = v
-                if keep:
-                    trusted_stats["messageTypes"] = keep
-
-    chat_info = root.get("chatInfo") if isinstance(root.get("chatInfo"), dict) else {}
-    conv.source_stats = {
-        "chatInfo": {
-            "name": chat_info.get("name"),
-            "type": chat_info.get("type"),
-        },
-        "trusted_statistics": trusted_stats,
-    }
-
     participants_by_id: Dict[str, Participant] = {}
 
-    for idx, m in enumerate(msgs):
+    for idx, m in _iter_json_messages(file_path):
         if not isinstance(m, dict):
             continue
 
@@ -513,6 +516,50 @@ def load_conversation_from_json(file_path: str) -> Tuple[Conversation, List[str]
             reply_to=reply_to,
         )
         conv.messages.append(msg)
+
+    conversation_id, title, ctype = _guess_conversation_meta(root, file_path)
+    conv.conversation_id = conversation_id
+    conv.title = title
+    conv.type = ctype
+
+    # 只保留必要的会话级信息：chatInfo + statistics(可信字段)
+    stats = root.get("statistics") if isinstance(root.get("statistics"), dict) else None
+    trusted_stats: Dict[str, Any] = {}
+    if isinstance(stats, dict):
+        trusted_stats["totalMessages"] = safe_int(stats.get("totalMessages"))
+        trusted_stats["senders"] = stats.get("senders")
+        trusted_stats["resources"] = stats.get("resources")
+
+        # timeRange/messageTypes 暂不可信：但预留接口（空/unknown 则跳过）
+        tr = stats.get("timeRange")
+        if isinstance(tr, dict):
+            start = _norm_name(tr.get("start"))
+            end = _norm_name(tr.get("end"))
+            if start and end:
+                trusted_stats["timeRange"] = tr
+
+        mt = stats.get("messageTypes")
+        if isinstance(mt, dict):
+            # exporter 里可能只有 unknown
+            keys = {str(k).lower() for k in mt.keys()}
+            if keys and keys != {"unknown"}:
+                # 只保留我们关心的四类统计（totalSize 不可信，因此不依赖）
+                keep: Dict[str, int] = {}
+                for k in ("image", "audio", "video", "file"):
+                    v = safe_int(mt.get(k))
+                    if v is not None and v > 0:
+                        keep[k] = v
+                if keep:
+                    trusted_stats["messageTypes"] = keep
+
+    chat_info = root.get("chatInfo") if isinstance(root.get("chatInfo"), dict) else {}
+    conv.source_stats = {
+        "chatInfo": {
+            "name": chat_info.get("name"),
+            "type": chat_info.get("type"),
+        },
+        "trusted_statistics": trusted_stats,
+    }
 
     conv.participants = list(participants_by_id.values())
     conv.message_count_raw = len(conv.messages)

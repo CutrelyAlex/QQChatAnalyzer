@@ -68,91 +68,76 @@ class LineData:
         return 'text'
 
 
+def _iter_line_data(
+    file_name: str,
+    mode: str,
+    part_name: Optional[List[str]],
+    qq_to_name_map: Dict[str, List[str]],
+):
+    """逐条读取 TXT 消息，只保留一行前瞻以识别相邻时间头。"""
+    with open(file_name, 'r', encoding='utf-8') as f:
+        lines = iter(f)
+        pending_line = None
+
+        while True:
+            if pending_line is None:
+                line = next(lines, None)
+            else:
+                line = pending_line
+                pending_line = None
+            if line is None:
+                break
+
+            match = TIME_LINE_PATTERN.match(line.strip())
+            if not match:
+                continue
+
+            timepat, sender, qq = match.groups()
+            next_line = next(lines, None)
+            content = ''
+            if next_line is not None:
+                if TIME_LINE_PATTERN.match(next_line.strip()):
+                    pending_line = next_line
+                else:
+                    content = next_line.strip()
+
+            if qq in SYSTEM_QQ_NUMBERS:
+                continue
+            if mode == 'part' and part_name and qq not in part_name:
+                continue
+
+            mentions_pairs = extract_qq_mentions(content)
+            clean_text = clean_message_content(content)
+            yield LineData(
+                raw_text=content,
+                clean_text=clean_text,
+                char_count=len(clean_text),
+                timepat=timepat,
+                qq=qq,
+                sender=sender,
+                image_count=content.count('[图片]'),
+                emoji_count=content.count('[表情]'),
+                mentions=[pair[1] for pair in mentions_pairs],
+                has_link=has_link(content),
+                is_recall='撤回了一条消息' in content,
+            )
+
+            if qq and sender:
+                names = qq_to_name_map.setdefault(qq, [])
+                name = sender.strip()
+                if name and (not names or names[-1] != name):
+                    names.append(name)
+
+
 def process_lines_data(file_name: str, mode: str, part_name: Optional[List[str]] = None):
-    """解析 TXT，返回 (all_lines, all_lines_data, qq_to_name_map)。
-    """
-
-    if part_name is None:
-        part_name = []
-
+    """解析 TXT，返回兼容旧接口的 (all_lines, all_lines_data, qq_to_name_map)。"""
     all_lines: List[str] = []
     all_lines_data: List[LineData] = []
     qq_to_name_map: Dict[str, List[str]] = {}
 
-    with open(file_name, 'r', encoding='utf-8') as f:
-        lines = f.readlines()
-
-    i = 0
-    while i < len(lines):
-        line = lines[i].strip()
-        m = TIME_LINE_PATTERN.match(line)
-        if not m:
-            i += 1
-            continue
-
-        timepat = m.group(1)
-        sender = m.group(2)
-        qq = m.group(3)
-
-        # 过滤系统 QQ 的消息
-        if qq in SYSTEM_QQ_NUMBERS:
-            i += 1
-            if i < len(lines):
-                next_line = lines[i].strip()
-                if not TIME_LINE_PATTERN.match(next_line):
-                    i += 1
-            continue
-
-        # 内容可能在下一行
-        content = ""
-        if i + 1 < len(lines):
-            next_line = lines[i + 1].strip()
-            if not TIME_LINE_PATTERN.match(next_line):
-                content = next_line
-                i += 1
-
-        # part 过滤
-        if mode == 'part' and part_name and (qq not in part_name):
-            i += 1
-            continue
-
-        # counts
-        image_count = content.count('[图片]')
-        emoji_count = content.count('[表情]')
-        content_has_link = has_link(content)
-        is_recall = ('撤回了一条消息' in content)
-
-        clean_text = clean_message_content(content)
-        char_count = len(clean_text)
-
-        mentions_pairs = extract_qq_mentions(content)
-        mentioned_qqs = [p[1] for p in mentions_pairs] if mentions_pairs else []
-
-        all_lines.append(content)
-        all_lines_data.append(
-            LineData(
-                raw_text=content,
-                clean_text=clean_text,
-                char_count=char_count,
-                timepat=timepat,
-                qq=qq,
-                sender=sender,
-                image_count=image_count,
-                emoji_count=emoji_count,
-                mentions=mentioned_qqs,
-                has_link=content_has_link,
-                is_recall=is_recall,
-            )
-        )
-
-        # 收集历史昵称
-        if qq and sender:
-            names = qq_to_name_map.setdefault(qq, [])
-            name = sender.strip()
-            if name and (not names or names[-1] != name):
-                names.append(name)
-
-        i += 1
+    for line_data in _iter_line_data(file_name, mode, part_name or [], qq_to_name_map):
+        all_lines.append(line_data.raw_text)
+        all_lines_data.append(line_data)
 
     return all_lines, all_lines_data, qq_to_name_map
 
@@ -162,15 +147,14 @@ def load_conversation_from_txt(file_path: str) -> Tuple[Conversation, List[str]]
 
     warnings: List[str] = []
 
-    _all_lines, all_lines_data, qq_to_name_map = process_lines_data(file_path, mode="all")
-
     conversation_id = f"txt:{os.path.basename(file_path)}"
     title = os.path.basename(file_path)
     conv = Conversation(conversation_id=conversation_id, type="unknown", title=title)
 
-    participants_by_id: Dict[str, Participant] = {}
+    qq_to_name_map: Dict[str, List[str]] = {}
+    participant_qq_by_id: Dict[str, str] = {}
 
-    for idx, ld in enumerate(all_lines_data):
+    for idx, ld in enumerate(_iter_line_data(file_path, mode="all", part_name=[], qq_to_name_map=qq_to_name_map)):
         ts_ms = 0
         try:
             dt = parse_timestamp(ld.timepat)
@@ -180,17 +164,7 @@ def load_conversation_from_txt(file_path: str) -> Tuple[Conversation, List[str]]
             ts_ms = 0
 
         sender_pid = participant_id_from_uid_uin(uin=ld.qq, fallback_name=ld.sender)
-
-        if sender_pid not in participants_by_id:
-            history = tuple(qq_to_name_map.get(ld.qq, ()))
-            participants_by_id[sender_pid] = Participant(
-                participant_id=sender_pid,
-                uin=str(ld.qq) if ld.qq else None,
-                uid=None,
-                display_name=history[-1] if history else sender_pid,
-                display_name_history=history,
-                member_names=tuple(dict.fromkeys(history)),
-            )
+        participant_qq_by_id.setdefault(sender_pid, ld.qq)
 
         # elements 统计
         element_counts: Dict[int, int] = {}
@@ -230,7 +204,17 @@ def load_conversation_from_txt(file_path: str) -> Tuple[Conversation, List[str]]
         )
         conv.messages.append(msg)
 
-    conv.participants = list(participants_by_id.values())
+    conv.participants = []
+    for participant_id, qq in participant_qq_by_id.items():
+        history = tuple(qq_to_name_map.get(qq, ()))
+        conv.participants.append(Participant(
+            participant_id=participant_id,
+            uin=str(qq) if qq else None,
+            uid=None,
+            display_name=history[-1] if history else participant_id,
+            display_name_history=history,
+            member_names=tuple(dict.fromkeys(history)),
+        ))
     conv.message_count_raw = len(conv.messages)
 
     if len(conv.participants) == 2:

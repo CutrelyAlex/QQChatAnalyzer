@@ -1,4 +1,5 @@
 """确认各入口复用同一份导入结果，筛选只影响当前请求。"""
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,6 +26,49 @@ def test_preview_and_compare(client):
     result = read_json(client.get("/api/compare?left=demo.json&right=demo.txt&include_network=0"))
     assert preview["total"] == result["left"]["group"]["total_messages"] == 6
     assert result["diff"]["fields"]["total_messages"]["delta"] == -4
+
+
+def test_json_import_reads_messages_before_metadata(client):
+    source = json.loads(Path("texts/demo.json").read_text(encoding="utf-8"))
+    reordered = {
+        "messages": source["messages"],
+        "statistics": {"totalMessages": 6, "messageTypes": {"image": 3}},
+        "chatInfo": source["chatInfo"],
+    }
+    path = Path("texts/metadata-after-messages.json")
+    path.write_text(json.dumps(reordered), encoding="utf-8")
+
+    result = load_chat_file(str(path))
+    assert result.conversation.title == "合成群聊"
+    assert result.conversation.source_stats["chatInfo"]["name"] == "合成群聊"
+    assert result.conversation.source_stats["trusted_statistics"]["messageTypes"] == {"image": 3}
+    assert len(result.conversation.messages) == 6
+
+
+@pytest.mark.parametrize("content,expected_error", [
+    ("[]", "JSON 根节点不是对象"),
+    ("{}", "缺少 messages 列表"),
+    ('{"messages": {}}', "缺少 messages 列表"),
+])
+def test_json_streaming_keeps_root_validation(client, content, expected_error):
+    path = Path("texts/invalid.json")
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match=expected_error):
+        load_chat_file(str(path))
+
+
+def test_txt_streaming_preserves_each_messages_sender_name(client):
+    path = Path("texts/name-history.txt")
+    path.write_text(
+        "2025-01-08 10:10:10 旧名(11111)\n第一条\n"
+        "2025-01-08 10:11:10 新名(11111)\n第二条\n",
+        encoding="utf-8",
+    )
+
+    conversation = load_chat_file(str(path)).conversation
+    assert [message.sender_name for message in conversation.messages] == ["旧名", "新名"]
+    assert conversation.participants[0].display_name == "新名"
+    assert conversation.participants[0].display_name_history == ("旧名", "新名")
 
 
 @pytest.mark.parametrize("system,recall,expected", [
