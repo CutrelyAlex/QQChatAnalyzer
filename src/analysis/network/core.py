@@ -13,6 +13,11 @@ from .text import calc_pair_similarity, messages_related, tokenize_network_text,
 from src.domain.models import Message
 
 
+# 对话互动是关系边的主要证据，文本相似度仅作辅助。
+CONVERSATION_WEIGHT_RATIO = 0.85
+CONTENT_SIMILARITY_WEIGHT_RATIO = 0.15
+
+
 class NetworkAnalyzer:
     """智能社交网络分析器。"""
 
@@ -30,10 +35,9 @@ class NetworkAnalyzer:
         self.limit_compute = limit_compute
 
         self.conversation_window = 30
-        self.min_interactions = 1
+        self.min_interaction_weight = 1.0
         self.similarity_threshold = 0.1
 
-        self.min_edge_weight = 0.2
         self.max_nodes_for_viz = max_nodes_for_viz if isinstance(max_nodes_for_viz, int) and max_nodes_for_viz > 0 else 100
         self.max_edges_for_viz = max_edges_for_viz if isinstance(max_edges_for_viz, int) and max_edges_for_viz > 0 else 300
 
@@ -211,11 +215,14 @@ class NetworkAnalyzer:
         weights = defaultdict(float)
 
         for pair, conv_weight in conversations.items():
-            weights[pair] += conv_weight * 0.7
+            weights[pair] += conv_weight * CONVERSATION_WEIGHT_RATIO
         for pair, sim_weight in content_similarities.items():
-            weights[pair] += sim_weight * 0.3
+            weights[pair] += sim_weight * CONTENT_SIMILARITY_WEIGHT_RATIO
 
-        return {pair: weight for pair, weight in weights.items() if weight >= self.min_interactions}
+        return {
+            pair: weight for pair, weight in weights.items()
+            if weight >= self.min_interaction_weight
+        }
 
     def _construct_network_graph(self, interaction_weights: Dict[Tuple[str, str], float]) -> None:
         all_users = set()
@@ -225,10 +232,7 @@ class NetworkAnalyzer:
         self.stats.original_nodes_count = len(all_users)
         self.stats.original_edges_count = len(interaction_weights)
 
-        filtered_weights = {
-            pair: weight for pair, weight in interaction_weights.items()
-            if weight >= self.min_edge_weight
-        }
+        filtered_weights = dict(interaction_weights)
 
         filtered_users = set()
         for pair in filtered_weights.keys():

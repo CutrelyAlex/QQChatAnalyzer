@@ -31,13 +31,26 @@ def test_network_parallel_matches_sequential(first, second, monkeypatch):
         return analyzer.analyze().interaction_matrix
 
     sequential = edges(False)
-    assert sequential == {"a_z": pytest.approx(1.28)}
+    assert sequential == {"a_z": pytest.approx(1.34)}
     # 防止并行计算报错后静默退回串行，造成一致性测试假通过。
     def fail_fallback(*args):
         pytest.fail("并行分析意外回退到了串行路径")
 
     monkeypatch.setattr(NetworkAnalyzer, "_analyze_similarity_sequential", fail_fallback)
     assert edges(True) == sequential
+
+
+def test_interaction_weight_ratio_prioritizes_conversation_evidence():
+    analyzer = NetworkAnalyzer(enable_parallel=False)
+    combined = analyzer._calculate_interaction_weights(
+        {("a", "b"): 2.0}, {("a", "b"): 0.5}
+    )
+    similarity_only = analyzer._calculate_interaction_weights(
+        {}, {("a", "b"): 1.0}
+    )
+
+    assert combined == {("a", "b"): pytest.approx(1.775)}
+    assert similarity_only == {}
 
 
 def test_conversations_use_epoch_without_reparsing(monkeypatch):

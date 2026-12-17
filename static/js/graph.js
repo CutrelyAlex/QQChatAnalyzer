@@ -81,7 +81,7 @@ export async function network(ctx) {
     limit_compute:params.limit === 0 ? 0 : 1}
   const {data:d} = await api('network',{query})
   const pair = d.most_active_pair
-  root.innerHTML = heading('关系网络','节点代表成员，连线粗细反映互动强度。统计基于当前筛选范围。',saveButton) +
+  root.innerHTML = heading('关系网络','连线按对话互动 85%、文本相似度 15%计算。节点和统计基于当前筛选范围。',saveButton) +
     metrics([['成员节点',num(d.total_nodes),'personal'],['互动连线',num(d.total_edges),'network'],
       ['网络密度',pct(d.network_density),'group'],['平均聚类系数',num(d.average_clustering),'compare']]) +
     `<section class="card stack graph">
