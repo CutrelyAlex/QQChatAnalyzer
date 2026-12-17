@@ -94,3 +94,26 @@ def test_personal_prompt_without_member_rejected(monkeypatch):
             summary_type="personal", messages=[{"qq": "other", "content_raw": "其他成员"}],
             chat_sample="未经筛选的群聊记录",
         )
+
+
+def test_merged_ai_cache_requires_matching_source_and_types(client):
+    from src.services.ai_context import load_ai_cached_data
+
+    group_id = read_json(client.post("/api/analysis/save", json={
+        "filename": "demo.json", "type": "group", "data": {"group_stats": {"total_messages": 6}},
+    }))['cache_id']
+    network_id = read_json(client.post("/api/analysis/save", json={
+        "filename": "demo.json", "type": "network", "data": {"network_stats": {"total_edges": 2}},
+    }))['cache_id']
+    kind, filename, cached = load_ai_cached_data({
+        "group_cache_id": group_id, "network_cache_id": network_id,
+    })
+    assert (kind, filename) == ("group_and_network", "demo.json")
+    assert cached['group_stats']['total_messages'] == 6
+    assert cached['network_stats']['total_edges'] == 2
+
+    other_id = read_json(client.post("/api/analysis/save", json={
+        "filename": "demo.txt", "type": "network", "data": {"network_stats": {"total_edges": 9}},
+    }))['cache_id']
+    _, _, mismatched = load_ai_cached_data({"group_cache_id": group_id, "network_cache_id": other_id})
+    assert mismatched is None
