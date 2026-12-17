@@ -5,7 +5,6 @@ import {group, personal} from './insights.js'
 import {network} from './graph.js'
 import {trends, relays} from './topics.js'
 import {reports} from './reports.js'
-import {ai} from './summary.js'
 
 const pages = {
   files: ['工作区','文件库',library],
@@ -16,11 +15,14 @@ const pages = {
   trends: ['数据分析','热词兴衰',trends,true],
   relays: ['数据分析','话题接力',relays,true],
   compare: ['数据分析','文件对比',compare],
-  ai: ['报告与工具','AI总结',ai],
-  reports: ['报告与工具','报告导出',reports],
+  reports: ['报告与工具','AI总结',reports],
 }
 const $ = selector => document.querySelector(selector)
-const current = () => Object.hasOwn(pages,location.hash.slice(1)) ? location.hash.slice(1) : 'files'
+const current = () => {
+  const page = location.hash.slice(1)
+  if (page === 'ai') return 'reports'
+  return Object.hasOwn(pages,page) ? page : 'files'
+}
 let files = [], maxSize, chat, controller, busy = false
 let opening, deferredNavigation = false
 let section = ''
@@ -171,7 +173,7 @@ function help() {
     <p>选择或拖入新版 QQ 导出的 JSON、UTF-8 编码的 TXT 文件。导入会将副本保存到本地服务的 texts 目录，不覆盖同名文件。也可以直接放入该目录，再点「重新扫描」。</p>
     <h3>2　查看分析</h3><p>打开文件后，在群体概览中点击成员查看个人画像，点击热词查看例句。通过右上角切换文件。按 / 可聚焦当前页面的搜索框。</p>
     <h3>3　追踪话题</h3><p>在「热词兴衰」按日、周或月查看升降榜，点击图表选择周期。「话题接力」按共同用词和发言间隔推断话题，点击关键词可回看趋势。</p>
-    <h3>4　保存与分享</h3><p>在「报告导出」创建年度回顾，可用 AI 生成年度卡片，也可生成纯数据版。任务会在后台持续运行，完成后可浏览或下载 HTML 报告。报告可能含昵称和聊天内容，分享前请检查。</p>
+    <h3>4　AI总结与分享</h3><p>在「AI总结」中创建年度回顾任务，可用 AI 生成总结卡片，也可生成纯数据版。任务会在后台持续运行，完成后可浏览或下载 HTML 报告。报告可能含昵称和聊天内容，分享前请检查。</p>
     <h3>数据与隐私</h3><p>日常分析在本地服务完成。只有主动使用 AI总结时才会向配置的模型服务发送分析数据和聊天样本。</p>`)
 }
 

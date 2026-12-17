@@ -11,7 +11,7 @@ export function enableSave({root,chat,api,go},type,values) {
     try {
       const {cache_id} = await api('analysis/save',{body:{type,filename:chat.filename,data,
         qq:values.participant_id,nickname:values.display_name}})
-      const body = dialog('分析已保存',`<p>已保存在本地，可在报告导出中管理或用于 AI总结。</p>
+      const body = dialog('分析已保存',`<p>已保存在本地，可在 AI总结页管理历史分析，或从聊天记录创建年度回顾。</p>
         <button class="primary">查看已保存的分析 ${icon('arrow')}</button>`)
       body.querySelector('button').onclick = () => go('reports',{cache_id})
     } catch(e) { showError(e) }

@@ -122,6 +122,8 @@ def create_task(data):
         raise ValueError("群聊名称不能为空且不能超过 80 个字")
     max_tokens = _positive(data.get("max_tokens"), Config.DEFAULT_OUTPUT_TOKENS, "输出上限")
     context_budget = _positive(data.get("context_budget"), Config.DEFAULT_CONTEXT_BUDGET, "聊天样本预算")
+    if _bool(data.get("with_ai"), True) and max_tokens < 65_536:
+        raise ValueError("启用 AI 时，输出上限不得低于 65,536 tokens")
     if max_tokens + context_budget + Config.AI_PROMPT_RESERVE_TOKENS > Config.OPENAI_MODEL_CONTEXT_WINDOW:
         raise ValueError("聊天样本预算、提示词预留与输出上限超过模型上下文窗口")
     options = data.get("modules") if isinstance(data.get("modules"), dict) else {}

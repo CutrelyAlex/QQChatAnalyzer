@@ -22,7 +22,8 @@ def ai_status():
         success=True, available=bool(Config.OPENAI_API_KEY), model=Config.OPENAI_MODEL,
         defaults=dict(max_tokens=Config.DEFAULT_OUTPUT_TOKENS, context_budget=Config.DEFAULT_CONTEXT_BUDGET,
                       reasoning_effort=Config.OPENAI_REASONING_EFFORT,
-                      model_context_window=Config.OPENAI_MODEL_CONTEXT_WINDOW),
+                      model_context_window=Config.OPENAI_MODEL_CONTEXT_WINDOW,
+                      prompt_reserve_tokens=Config.AI_PROMPT_RESERVE_TOKENS),
     )
 
 

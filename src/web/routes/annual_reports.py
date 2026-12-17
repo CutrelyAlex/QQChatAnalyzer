@@ -1,5 +1,6 @@
 """Persistent annual-report jobs, live task history and unified export."""
 
+from collections import Counter
 from datetime import datetime
 from io import BytesIO
 
@@ -31,8 +32,10 @@ def start_task():
 def task_members():
     filename = request.args.get("filename")
     chat = get_conversation(filename)
-    users = sorted(({"id": p.participant_id, "name": p.display_name}
-                    for p in chat.participants), key=lambda item: item["name"].casefold())
+    counts = Counter(m.sender_participant_id for m in chat.messages if not m.is_system)
+    users = sorted(({"id": p.participant_id, "name": p.display_name,
+                     "messages": counts.get(p.participant_id, 0)} for p in chat.participants),
+                   key=lambda item: (-item["messages"], item["name"].casefold()))
     return jsonify(success=True, users=users)
 
 

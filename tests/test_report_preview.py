@@ -41,3 +41,25 @@ def test_persistent_offline_annual_report_task(client):
     exported = client.get(f"/api/report-tasks/{task_id}/export")
     assert exported.status_code == 200
     assert exported.mimetype == "text/html"
+
+
+def test_report_members_are_ranked_by_message_count(client):
+    response = client.get("/api/report-tasks/members?filename=demo.json")
+
+    assert response.status_code == 200
+    users = response.json["users"]
+    assert len(users) == 3
+    assert [user["messages"] for user in users] == [2, 2, 1]
+
+
+def test_ai_report_rejects_output_limit_below_65536(client, monkeypatch):
+    from src.config import Config
+
+    monkeypatch.setattr(Config, "OPENAI_API_KEY", "offline-test-only")
+    response = client.post("/api/report-tasks", json={
+        "filename": "demo.json", "group_name": "测试群", "with_ai": True,
+        "max_tokens": 65_535, "context_budget": 512_000,
+    })
+
+    assert response.status_code == 400
+    assert "65,536" in response.json["error"]

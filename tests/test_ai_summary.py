@@ -108,6 +108,7 @@ def test_ai_defaults_forward_reasoning_effort_without_sampling_parameters(client
         "context_budget": 512_000,
         "reasoning_effort": "high",
         "model_context_window": 1_000_000,
+        "prompt_reserve_tokens": 5_000,
     }
 
     response = client.post("/api/ai/summary/stream", json={
