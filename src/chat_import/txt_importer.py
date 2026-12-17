@@ -75,7 +75,7 @@ def process_lines_data(file_name: str, mode: str, part_name: Optional[List[str]]
 
     all_lines: List[str] = []
     all_lines_data: List[LineData] = []
-    qq_to_name_map: Dict[str, set] = {}
+    qq_to_name_map: Dict[str, List[str]] = {}
 
     with open(file_name, 'r', encoding='utf-8') as f:
         lines = f.readlines()
@@ -145,12 +145,14 @@ def process_lines_data(file_name: str, mode: str, part_name: Optional[List[str]]
 
         # 收集历史昵称
         if qq and sender:
-            qq_to_name_map.setdefault(qq, set()).add(sender)
+            names = qq_to_name_map.setdefault(qq, [])
+            name = sender.strip()
+            if name and (not names or names[-1] != name):
+                names.append(name)
 
         i += 1
 
-    qq_to_name_map_list = {qq: list(names) for qq, names in qq_to_name_map.items()}
-    return all_lines, all_lines_data, qq_to_name_map_list
+    return all_lines, all_lines_data, qq_to_name_map
 
 
 def load_conversation_from_txt(file_path: str) -> Tuple[Conversation, List[str]]:
@@ -158,7 +160,7 @@ def load_conversation_from_txt(file_path: str) -> Tuple[Conversation, List[str]]
 
     warnings: List[str] = []
 
-    _all_lines, all_lines_data, _qq_to_name_map = process_lines_data(file_path, mode="all")
+    _all_lines, all_lines_data, qq_to_name_map = process_lines_data(file_path, mode="all")
 
     conversation_id = f"txt:{os.path.basename(file_path)}"
     title = os.path.basename(file_path)
@@ -178,12 +180,14 @@ def load_conversation_from_txt(file_path: str) -> Tuple[Conversation, List[str]]
         sender_pid = participant_id_from_uid_uin(uin=ld.qq, fallback_name=ld.sender)
 
         if sender_pid not in participants_by_id:
+            history = tuple(qq_to_name_map.get(ld.qq, ()))
             participants_by_id[sender_pid] = Participant(
                 participant_id=sender_pid,
                 uin=str(ld.qq) if ld.qq else None,
                 uid=None,
-                display_name=ld.sender or (ld.qq or "unknown"),
-                member_names=(str(ld.sender).strip(),) if (ld.sender and str(ld.sender).strip()) else (),
+                display_name=history[-1] if history else sender_pid,
+                display_name_history=history,
+                member_names=tuple(dict.fromkeys(history)),
             )
 
         # elements 统计

@@ -259,10 +259,9 @@ class PersonalAnalyzer:
 
         # 3) 显示名匹配（尽量避免误匹配：仅在唯一时返回）
         matches = [p for p in participants if (getattr(p, 'display_name', None) or '') == key]
-        if len(matches) == 1:
-            return matches[0]
-
-        return None
+        if not matches:
+            matches = [p for p in participants if key in p.display_name_history]
+        return matches[0] if len(matches) == 1 else None
 
     def _analyze_participant(self, conv: Conversation, p: Participant) -> PersonalStats:
         use_utc = _use_utc_for_conversation(conv)
@@ -283,7 +282,7 @@ class PersonalAnalyzer:
             uin=getattr(p, 'uin', None),
             member_names=member_names,
             nick_name=nick_name,
-            display_name=(member_names[-1] if member_names else getattr(p, 'display_name', None)),
+            display_name=p.display_name,
         )
 
         pid_to_participant: Dict[str, Participant] = {str(x.participant_id): x for x in (conv.participants or [])}

@@ -1,16 +1,11 @@
 import logging
 
 from flask import jsonify, request
-from src.web.services.conversation_loader import load_conversation_and_messages, safe_texts_file_path
+
+from src.web.services.conversation_loader import load_conversation_and_messages
 
 
 logger = logging.getLogger(__name__)
-
-
-# 热词示例缓存
-_CHAT_EXAMPLES_CACHE = {
-    # filename: {"mtime": float, "records": [ {timestamp,sender,qq,clean_text}, ... ]}
-}
 
 
 def get_chat_examples():
@@ -20,70 +15,41 @@ def get_chat_examples():
         filename = request.args.get('file', '')
         qq = request.args.get('qq', '')
 
-        try:
-            limit = int(request.args.get('limit', 4) or 4)
-        except Exception:
-            limit = 4
-        try:
-            offset = int(request.args.get('offset', 0) or 0)
-        except Exception:
-            offset = 0
-
-        limit = max(1, min(limit, 50))
-        offset = max(0, offset)
+        limit = max(1, min(request.args.get('limit', 4, type=int), 50))
+        offset = max(0, request.args.get('offset', 0, type=int))
 
         if not word or not filename:
             return jsonify({'success': False, 'error': '缺少必要参数'}), 400
 
         try:
-            filepath = safe_texts_file_path(filename)
-        except Exception as e:
-            return jsonify({'success': False, 'error': str(e)}), 400
-
-        if not filepath.exists():
+            _, messages, _ = load_conversation_and_messages(filename)
+        except FileNotFoundError:
             return jsonify({'success': False, 'error': '文件不存在'}), 404
-
-        file_mtime = filepath.stat().st_mtime
-        cached = _CHAT_EXAMPLES_CACHE.get(filename)
-        if cached and cached.get('mtime') == file_mtime:
-            records = cached.get('records', [])
-        else:
-            _conv, messages, _warnings = load_conversation_and_messages(filename)
-            records = []
-            for m in messages:
-                content = m.get('content', '')
-                records.append({
-                    'timestamp': m.get('time', ''),
-                    'sender': m.get('sender', ''),
-                    'qq': m.get('qq', ''),
-                    'clean_text': content.strip() if content else '',
-                })
-            _CHAT_EXAMPLES_CACHE[filename] = {'mtime': file_mtime, 'records': records}
+        except ValueError as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
 
         examples = []
         matched = 0
         has_more = False
-        for rec in records:
-            if qq and rec.get('qq') != qq:
+        for msg in messages:
+            if qq and msg['qq'] != qq:
                 continue
-
-            ct = rec.get('clean_text') or ''
-            if not ct:
+            content = msg['content'].strip()
+            if word not in content:
                 continue
-
-            if word in ct:
-                if matched >= offset and len(examples) < limit:
-                    examples.append({
-                        'timestamp': rec.get('timestamp', ''),
-                        'sender': rec.get('sender', ''),
-                        'qq': rec.get('qq', ''),
-                        'content': ct,
-                    })
-                matched += 1
-
-                if len(examples) >= limit and matched > (offset + limit - 1):
-                    has_more = True
-                    break
+            matched += 1
+            if matched <= offset:
+                continue
+            # 只有下一条也匹配时，才显示“更多示例”。
+            if len(examples) == limit:
+                has_more = True
+                break
+            examples.append({
+                'timestamp': msg['time'],
+                'sender': msg['sender'],
+                'qq': msg['qq'],
+                'content': content,
+            })
 
         return jsonify({
             'success': True,
@@ -92,7 +58,7 @@ def get_chat_examples():
             'offset': offset,
             'limit': limit,
             'next_offset': offset + len(examples),
-            'has_more': bool(has_more),
+            'has_more': has_more,
         })
     except Exception as e:
         logger.error(f"Error getting chat examples: {e}")

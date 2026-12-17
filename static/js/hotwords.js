@@ -184,12 +184,12 @@ function renderWordRow(item, rank, containerId) {
  */
 function loadWordExamplesAsync(word, cell, containerId) {
     const isPersonal = containerId === 'personal-hot-words';
-    const qqId = isPersonal ? (() => {
-        const q = document.getElementById('qq-input')?.value;
-        if (!q) return '';
-        const resolved = (typeof resolveMemberQuery === 'function') ? resolveMemberQuery(q) : { id: q };
-        return resolved?.id || '';
-    })() : '';
+    // 示例跟随已完成的分析，避免输入框改动后展示其他成员的消息。
+    const qqId = isPersonal ? appState.analysisData.personal?.participant_id : '';
+    if (isPersonal && !qqId) {
+        cell.textContent = '无示例';
+        return;
+    }
 
     const key = _hotwordCacheKey(word, containerId, qqId);
 

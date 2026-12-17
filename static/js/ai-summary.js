@@ -54,7 +54,7 @@ async function generateSummary(type) {
 
             const resolved = (typeof resolveMemberQuery === 'function') ? resolveMemberQuery(q) : { id: q };
             if (!resolved?.id) {
-                showSummaryError('未找到匹配的成员（请输入QQ号或昵称）');
+                showSummaryError(resolved?.ambiguous ? '匹配到多位成员，请输入QQ号或成员ID' : '未找到匹配的成员（请输入QQ号或昵称）');
                 return;
             }
             requestData.qq = resolved.id;

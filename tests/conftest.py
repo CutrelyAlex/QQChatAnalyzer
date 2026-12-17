@@ -11,13 +11,11 @@ def client(tmp_path, monkeypatch):
     from app import app
     from src.config import Config
     from src.web.services import conversation_loader
-    from src.web.routes import hotwords
 
     monkeypatch.setattr(Config, "OPENAI_API_KEY", "")
     monkeypatch.setitem(app.config, "TESTING", True)
     # 每个测试独立验证缓存命中和失效。
     monkeypatch.setattr(conversation_loader, "_CONV_CACHE", {})
-    monkeypatch.setattr(hotwords, "_CHAT_EXAMPLES_CACHE", {}, raising=False)
     d = tmp_path / "texts"
     d.mkdir(exist_ok=True)
     rows = []

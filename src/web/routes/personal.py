@@ -7,33 +7,20 @@ from src.web.services.conversation_loader import load_conversation_and_messages
 
 
 logger = logging.getLogger(__name__)
+
+
 def get_personal_list(filename):
     """获取文件中所有用户列表"""
     try:
-        conv, messages, _warnings = load_conversation_and_messages(filename)
-
-        qq_to_names = {}
-        for msg in (messages or []):
-            qq = (msg.get('qq') or '').strip()
-            sender = (msg.get('sender') or '').strip()
-            if not qq or not sender:
-                continue
-            lst = qq_to_names.setdefault(qq, [])
-            if not lst or lst[-1] != sender:
-                lst.append(sender)
-
+        conv, _, _ = load_conversation_and_messages(filename)
         users = []
-        for p in (conv.participants or []):
+        for p in conv.participants:
             users.append({
                 'id': p.participant_id,
                 'qq': p.uin or '',
                 'uid': p.uid or '',
-                'name': (
-                    (qq_to_names.get(p.uin or '', [])[-1] if (p.uin and qq_to_names.get(p.uin or '')) else '')
-                    or p.display_name
-                    or (p.uin or p.uid or p.participant_id)
-                ),
-                'names': qq_to_names.get(p.uin or '', []),
+                'name': p.display_name or p.uin or p.uid or p.participant_id,
+                'names': list(p.display_name_history),
             })
 
         users.sort(key=lambda x: (x.get('name') or '', x.get('qq') or '', x.get('id') or ''))
@@ -42,6 +29,7 @@ def get_personal_list(filename):
     except Exception as e:
         logger.error(f"Error getting personal list: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
+
 
 def get_personal_analysis(qq):
     """个人分析API"""
@@ -52,7 +40,7 @@ def get_personal_analysis(qq):
 
         logger.info(f"Analyzing personal stats for {qq} from {filename}")
 
-        conv, messages, _warnings = load_conversation_and_messages(filename)
+        conv, _, _ = load_conversation_and_messages(filename)
 
         analyzer = PersonalAnalyzer()
         stats = analyzer.get_user_stats(conv, str(qq))

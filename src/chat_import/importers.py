@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -313,6 +314,7 @@ def _participant_from_sender(sender: Dict[str, Any]) -> Participant:
         uid=ident.uid,
         uin=ident.uin,
         display_name=ident.display_name,
+        display_name_history=(ident.display_name,),
     )
 
 
@@ -448,8 +450,8 @@ def load_conversation_from_json(file_path: str) -> Tuple[Conversation, List[str]
             if ex2 is None:
                 participants_by_id[rec_p.participant_id] = rec_p
             else:
-                participants_by_id[rec_p.participant_id] = Participant(
-                    participant_id=ex2.participant_id,
+                participants_by_id[rec_p.participant_id] = replace(
+                    ex2,
                     uid=ex2.uid or rec_p.uid,
                     uin=ex2.uin or rec_p.uin,
                     display_name=merge_display_name(ex2.display_name, rec_p.display_name),

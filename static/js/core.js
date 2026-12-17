@@ -12,12 +12,7 @@ let appState = {
     aiOutputTokens: parseInt(localStorage.getItem('ai_output_tokens') || '4000'),
     aiContextTokens: parseInt(localStorage.getItem('ai_context_tokens') || '60000'),
     selectedQQ: null,
-    members: [],
-    memberIndex: {
-        byId: {},
-        byQQ: {},
-        byName: {}
-    },
+    memberIndex: buildMemberIndex([]),
     analysisData: {
         personal: null,
         group: null,
@@ -42,7 +37,7 @@ function normalizeMemberQuery(q) {
 }
 
 function buildMemberIndex(users) {
-    const index = { byId: {}, byQQ: {}, byName: {} };
+    const index = { byId: Object.create(null), byQQ: Object.create(null) };
     const list = Array.isArray(users) ? users : [];
 
     for (const u of list) {
@@ -54,10 +49,9 @@ function buildMemberIndex(users) {
         const name = ((u?.name ?? '') || (names.length ? names[names.length - 1] : '')).toString().trim();
         if (!id && !qq && !name) continue;
 
-        const normName = normalizeMemberQuery(name);
-        if (id) index.byId[id] = { id, qq, uid, name, names };
-        if (qq) index.byQQ[qq] = { id, qq, uid, name, names };
-        if (normName) index.byName[normName] = { id, qq, uid, name, names };
+        const member = { id, qq, uid, name, names };
+        if (id) index.byId[id] = member;
+        if (qq) index.byQQ[qq] = member;
     }
 
     return index;
@@ -67,7 +61,7 @@ function formatMemberDisplay(member, fallback) {
     const latestFromHistory = Array.isArray(member?.names) && member.names.length
         ? (member.names[member.names.length - 1] ?? '').toString().trim()
         : '';
-    const name = (latestFromHistory || (member?.name ?? '').toString().trim() || (fallback ?? '').toString().trim());
+    const name = ((member?.name ?? '').toString().trim() || latestFromHistory || (fallback ?? '').toString().trim());
     const qq = (member?.qq ?? '').toString().trim();
     const uid = (member?.uid ?? '').toString().trim();
 
@@ -86,28 +80,20 @@ function resolveMemberQuery(query) {
     const q = normalizeMemberQuery(raw);
     if (!q) return { id: null, member: null };
 
-    // 1) QQ 纯数字精确匹配
-    if (/^\d{5,}$/.test(raw)) {
-        const m = appState.memberIndex?.byQQ?.[raw];
-        if (m?.id) return { id: m.id, member: m };
+    const exactId = appState.memberIndex.byId[raw] || appState.memberIndex.byQQ[raw];
+    if (exactId?.id) return { id: exactId.id, member: exactId };
+
+    // 优先当前昵称，再查历史昵称。重名时让用户按账号选择。
+    const members = Object.values(appState.memberIndex.byId);
+    let matches = members.filter(m => normalizeMemberQuery(m.name) === q);
+    if (!matches.length) {
+        matches = members.filter(m => m.names.some(name => normalizeMemberQuery(name) === q));
     }
-
-    // 2) 名称精确（忽略大小写）
-    const exactName = appState.memberIndex?.byName?.[q];
-    if (exactName?.id) return { id: exactName.id, member: exactName };
-
-    // 3) 模糊：名称包含 或 QQ 包含
-    const list = Array.isArray(appState.members) ? appState.members : [];
-    for (const u of list) {
-        const name = normalizeMemberQuery(u?.name);
-        const qq = (u?.qq ?? '').toString().trim();
-        const id = (u?.id ?? '').toString().trim();
-        if (!id) continue;
-        if (name && name.includes(q)) return { id, member: u };
-        if (qq && qq.includes(raw)) return { id, member: u };
+    if (!matches.length) {
+        matches = members.filter(m => normalizeMemberQuery(m.name).includes(q) || m.qq.includes(raw));
     }
-
-    return { id: null, member: null };
+    if (matches.length === 1) return { id: matches[0].id, member: matches[0] };
+    return { id: null, member: null, ambiguous: matches.length > 1 };
 }
 
 // ============ DOM小工具 ============

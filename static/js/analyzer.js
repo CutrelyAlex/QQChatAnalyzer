@@ -68,7 +68,7 @@ async function analyzePersonal() {
         : { id: qqOrName, member: null };
 
     if (!resolved?.id) {
-        showStatusMessage('error', '未找到匹配的成员（请输入QQ号或昵称）');
+        showStatusMessage('error', resolved?.ambiguous ? '匹配到多位成员，请输入QQ号或成员ID' : '未找到匹配的成员（请输入QQ号或昵称）');
         return;
     }
     

@@ -65,6 +65,7 @@ async function loadFile() {
     }
 
     appState.currentFile = filename;
+    appState.memberIndex = buildMemberIndex([]);
 
     // 更新UI
     document.getElementById("loaded-file").textContent =
@@ -155,16 +156,11 @@ async function loadQQList(filename) {
     datalist.innerHTML = "";
 
     // 保存到全局索引：用于“输入QQ或昵称 -> internal id” 的解析
-    if (Array.isArray(data.users)) {
-      appState.members = data.users;
-      if (typeof buildMemberIndex === "function") {
-        appState.memberIndex = buildMemberIndex(data.users);
-      }
-    }
+    appState.memberIndex = buildMemberIndex(data.users);
 
     if (data.users && data.users.length > 0) {
       data.users.forEach((user) => {
-        const qq = (user.qq || "").toString().trim();
+        const qq = (user.qq || user.id || "").toString().trim();
         const name = (user.name || "").toString().trim();
 
         // 1) 以昵称作为主要可选值（更符合“默认检索用昵称”）
@@ -175,7 +171,7 @@ async function loadQQList(filename) {
           datalist.appendChild(optionByName);
         }
 
-        // 2) 同时保留 QQ 作为可选值（方便输入数字快速定位）
+        // 2) 同名成员可用 QQ 号或成员 ID 区分
         if (qq && qq !== name) {
           const optionByQQ = document.createElement("option");
           optionByQQ.value = qq;

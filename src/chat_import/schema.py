@@ -24,7 +24,7 @@ class Participant:
     uid: Optional[str] = None
     uin: Optional[str] = None
 
-    # 同一 uid/uin 的展示名（群昵称/QQ 名称）是可变的：记录出现过的名字（按出现顺序去重）
+    # 按出现顺序保存昵称。JSON 去重，TXT 保留改回旧名的记录。当前昵称以 display_name 为准。
     display_name_history: tuple[str, ...] = ()
 
     # 群昵称列表：来自 JSON rawMessage.sendMemberName（或 TXT 的 sender），按出现顺序去重
