@@ -55,7 +55,13 @@ def calculate_user_similarity(contents1: Iterable[str], contents2: Iterable[str]
     return intersection / union if union > 0 else 0.0
 
 
+def undirected_pair(qq1: str, qq2: str) -> Tuple[str, str]:
+    """会话分和相似度分必须使用同一个无向成员对。"""
+    return (qq1, qq2) if qq1 <= qq2 else (qq2, qq1)
+
+
 def calc_pair_similarity(pair: Tuple[str, str], user_contents: Dict[str, List[str]]) -> tuple[Tuple[str, str], float]:
+    pair = undirected_pair(*pair)
     qq1, qq2 = pair
     contents1 = user_contents.get(qq1, [])
     contents2 = user_contents.get(qq2, [])

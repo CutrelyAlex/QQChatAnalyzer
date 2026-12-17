@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .network_metrics import calculate_centrality_measures, compute_network_metrics, detect_communities
 from .network_stats import NetworkStats
-from .network_text import calc_pair_similarity, calculate_user_similarity, messages_related
+from .network_text import calc_pair_similarity, messages_related, undirected_pair
 from .txt_process import parse_timestamp
 
 
@@ -82,7 +82,7 @@ class NetworkAnalyzer:
         interaction_weights = self._calculate_interaction_weights(conversations, content_similarities)
         self._construct_network_graph(interaction_weights)
 
-    def _extract_conversations(self) -> Dict[Tuple[str, str], int]:
+    def _extract_conversations(self) -> Dict[Tuple[str, str], float]:
         conversations = defaultdict(float)
 
         for index, msg1 in enumerate(self.messages):
@@ -111,7 +111,7 @@ class NetworkAnalyzer:
 
                 conversation_score = self._calculate_conversation_score(msg1, msg2, time_diff)
                 if conversation_score > 0:
-                    pair = tuple(sorted([qq1, qq2]))
+                    pair = undirected_pair(qq1, qq2)
                     conversations[pair] += conversation_score
 
         return dict(conversations)
@@ -179,15 +179,10 @@ class NetworkAnalyzer:
 
     def _analyze_similarity_sequential(self, user_contents: Dict[str, List[str]], user_pairs: List[Tuple[str, str]]) -> Dict:
         similarities = {}
-        for qq1, qq2 in user_pairs:
-            contents1 = user_contents[qq1]
-            contents2 = user_contents[qq2]
-
-            if len(contents1) >= 2 and len(contents2) >= 2:
-                similarity = calculate_user_similarity(contents1, contents2)
-                if similarity > self.similarity_threshold:
-                    pair = tuple(sorted([qq1, qq2]))
-                    similarities[pair] = similarity
+        for candidate in user_pairs:
+            pair, similarity = calc_pair_similarity(candidate, user_contents)
+            if similarity > self.similarity_threshold:
+                similarities[pair] = similarity
 
         return similarities
 
@@ -197,7 +192,7 @@ class NetworkAnalyzer:
             from multiprocessing import Pool, cpu_count
 
             calc_func = partial(calc_pair_similarity, user_contents=user_contents)
-            num_processes = min(cpu_count() - 1, 4)
+            num_processes = max(1, min(cpu_count() - 1, 4))
             with Pool(num_processes) as pool:
                 results = pool.map(calc_func, user_pairs, chunksize=10)
 
