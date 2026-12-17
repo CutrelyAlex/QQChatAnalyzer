@@ -1,50 +1,57 @@
-"""检查首页引用的本地资源和各脚本共享的全局作用域。"""
-import json
+"""首页与资源依赖图应能完全从本地服务加载。"""
 import re
 import shutil
 import subprocess
+from urllib.parse import urljoin
 
 import pytest
 
 
-def test_home_static_assets(client):
+def assets(client):
     html = client.get("/").get_data(as_text=True)
-    assets = re.findall(r'(?:href|src)="(/static/[^"]+)"', html)
-    assert {"/static/vendor/chart.umd.js", "/static/vendor/vis-network.min.js"} <= set(assets)
-    failed = []
-    for url in assets:
-        with client.get(url) as response:
-            if response.status_code != 200:
-                failed.append((url, response.status_code))
-    assert not failed, failed
+    assert 'type="module"' in html and 'id="upload"' in html
+    assert "theme-toggle" not in html and "style-pro-readable" not in html
+    assert not re.search(r'(?:href|src)="https?://', html)
+    pending = set(re.findall(r'(?:href|src)="(/static/[^"]+)"', html))
+    seen = {}
+    while pending:
+        path = pending.pop()
+        if path in seen:
+            continue
+        assert path.startswith("/static/")
+        with client.get(path) as response:
+            assert response.status_code == 200, path
+            if path.endswith(".js"):
+                assert response.mimetype in ("application/javascript", "text/javascript")
+            text = response.get_data(as_text=True)
+        seen[path] = text
+        if path.startswith("/static/js/"):
+            imports = re.findall(r"""^import .*?from ['"](.+?)['"]""", text, re.M)
+            imports += re.findall(r"""import\(['"](.+?)['"]\)""", text)
+            imports += re.findall(r'src="(/static/[^"]+)"', text)
+        elif path.endswith(".css"):
+            imports = re.findall(r"""url\(['"]?([^'")]+)""", text)
+        else:
+            continue
+        pending.update(urljoin(path, name) for name in imports)
+    return seen
 
 
-def test_page_script_declarations(client):
-    """同一全局作用域内按模板顺序加载自有脚本。未模拟点击或绘图。"""
+def test_home_static_assets(client):
+    loaded = assets(client)
+    assert {
+        "/static/vendor/chart.umd.js", "/static/vendor/vis-network.min.js",
+        "/static/img/mark.svg", "/static/img/library.svg", "/static/css/analysis.css",
+        "/static/js/app.js", "/static/js/graph.js", "/static/js/summary.js",
+    } <= loaded.keys()
+
+
+def test_module_syntax(client):
     node = shutil.which("node")
     if not node:
         pytest.skip("此项需要 Node.js")
-    html = client.get("/").get_data(as_text=True)
-    paths = re.findall(r'src="(/static/js/[^"]+\.js)"', html)
-    assert paths
-    scripts = {}
-    for path in paths:
-        with client.get(path) as response:
-            assert response.status_code == 200
-            scripts[path] = response.get_data(as_text=True)
-    check = """
-    const vm = require('node:vm');
-    const files = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-    const ctx = vm.createContext({
-      document: {readyState:'loading', addEventListener(){}, getElementById(){return null},
-                 querySelectorAll(){return []}},
-      localStorage: {getItem(){return null}}, addEventListener(){}, console
-    });
-    ctx.window = ctx;
-    for (const [filename, code] of Object.entries(files)) {
-      new vm.Script(code, {filename}).runInContext(ctx);
-    }
-    """
-    proc = subprocess.run([node, "-e", check], input=json.dumps(scripts), text=True,
-                          capture_output=True, encoding="utf-8", timeout=15)
-    assert proc.returncode == 0, proc.stderr
+    for path, script in assets(client).items():
+        if path.startswith("/static/js/"):
+            proc = subprocess.run([node, "--input-type=module", "--check"], input=script,
+                                  capture_output=True, encoding="utf-8", timeout=15)
+            assert proc.returncode == 0, (path, proc.stderr)
