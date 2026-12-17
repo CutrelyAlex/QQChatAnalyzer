@@ -1,0 +1,3 @@
+# npm 发布文件保留原始字节，便于核对完整性。
+static/vendor/*.js -text
+static/vendor/*-LICENSE* -text

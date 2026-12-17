@@ -244,10 +244,6 @@ function bindEvents() {
         });
     }
     
-    // 导出按钮
-    const exportBtn = document.getElementById('export-btn');
-    if (exportBtn) exportBtn.addEventListener('click', exportReport);
-    
     // 预览功能
     const previewLoadBtn = document.getElementById('preview-load-btn');
     if (previewLoadBtn) previewLoadBtn.addEventListener('click', loadChatRecords);

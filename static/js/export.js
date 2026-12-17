@@ -252,9 +252,7 @@ function initExportTabEnhancements() {
       _updateExportButtonState();
     });
 
-  document.getElementById("export-btn")?.addEventListener("click", async () => {
-    await exportReport();
-  });
+  document.getElementById("export-btn")?.addEventListener("click", exportReport);
 
   _loadGroupCacheList();
   _renderExportYearHotwords();
