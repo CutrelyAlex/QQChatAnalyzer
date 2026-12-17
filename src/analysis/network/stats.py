@@ -32,6 +32,8 @@ class NetworkStats:
 
     def to_dict(self) -> Dict:
         return {
+            'original_nodes_count': self.original_nodes_count,
+            'original_edges_count': self.original_edges_count,
             'total_nodes': self.total_nodes,
             'total_edges': self.total_edges,
             'nodes': self.nodes,
@@ -44,9 +46,7 @@ class NetworkStats:
             'interaction_matrix': self.interaction_matrix,
             'average_clustering': round(self.average_clustering, 3),
             'network_density': round(self.network_density, 3),
-            'density': round(self.network_density, 3),
             'average_path_length': round(self.average_path_length, 3),
-            'avg_clustering_coefficient': round(self.average_clustering, 3),
             'communities': self.communities,
             'key_connectors': self.key_connectors,
         }

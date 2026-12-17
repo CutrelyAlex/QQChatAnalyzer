@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-from datetime import datetime
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from itertools import combinations
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
-from .network_metrics import calculate_centrality_measures, compute_network_metrics, detect_communities
-from .network_stats import NetworkStats
-from .network_text import calc_pair_similarity, messages_related, tokenize_network_text, undirected_pair
-from .txt_process import parse_timestamp
+from .metrics import calculate_centrality_measures, compute_network_metrics, detect_communities
+from .stats import NetworkStats
+from .text import calc_pair_similarity, messages_related, tokenize_network_text, undirected_pair
+from src.domain.models import Message
 
 
 class NetworkAnalyzer:
@@ -37,34 +37,17 @@ class NetworkAnalyzer:
         self.max_nodes_for_viz = max_nodes_for_viz if isinstance(max_nodes_for_viz, int) and max_nodes_for_viz > 0 else 100
         self.max_edges_for_viz = max_edges_for_viz if isinstance(max_edges_for_viz, int) and max_edges_for_viz > 0 else 300
 
-    def load_messages(self, messages: List[Dict[str, Any]]) -> None:
-        def _sort_key(message: Dict[str, Any]):
-            ts = message.get('timestamp_ms')
-            if isinstance(ts, int) and ts > 0:
-                return (0, ts)
-            return (1, str(message.get('time', '') or ''))
-
-        self.messages = sorted(messages, key=_sort_key)
-
-        if self.limit_compute and self.max_nodes_for_viz is not None:
-            user_counts = defaultdict(int)
-            for message in self.messages:
-                qq = message.get('qq', '')
-                if qq:
-                    user_counts[qq] += 1
-
-            limit_n = max(1, int(self.max_nodes_for_viz))
-            top_users = sorted(user_counts.items(), key=lambda item: item[1], reverse=True)[:limit_n]
-            allowed = {user for user, _ in top_users}
-            self.messages = [message for message in self.messages if message.get('qq', '') in allowed]
-
-        for message in self.messages:
-            qq = message.get('qq', '')
-            sender = message.get('sender', '')
-            if message.get('is_system'):
-                continue
-            if qq and sender and qq not in self.qq_to_name:
-                self.qq_to_name[qq] = sender
+    def load_messages(self, messages: Iterable[Message]) -> None:
+        self.stats = NetworkStats()
+        self.qq_to_name.clear()
+        self.messages = sorted(messages, key=lambda m: m.timestamp_ms)
+        if self.limit_compute:
+            counts = Counter(m.sender_participant_id for m in self.messages if not m.is_system and not m.is_recalled)
+            allowed = {pid for pid, _ in counts.most_common(self.max_nodes_for_viz)}
+            self.messages = [m for m in self.messages if m.sender_participant_id in allowed]
+        for m in self.messages:
+            if not m.is_system:
+                self.qq_to_name[m.sender_participant_id] = m.sender_name
 
     def analyze(self) -> NetworkStats:
         if not self.messages:
@@ -85,50 +68,24 @@ class NetworkAnalyzer:
     def _extract_conversations(self) -> Dict[Tuple[str, str], float]:
         conversations = defaultdict(float)
 
-        # Every message can be visited as the first message and as many as 50
-        # times as a follow-up. Parse each usable timestamp once per analysis.
-        parsed_times = []
-        for msg in self.messages:
-            if msg.get('is_system') or msg.get('is_recalled'):
-                parsed_times.append(None)
-            elif '_parsed_time' in msg:
-                value = msg['_parsed_time']
-                parsed_times.append(value if isinstance(value, datetime) else None)
-            else:
-                parsed_times.append(self._parse_time(msg.get('time', '')))
-
         for index, msg1 in enumerate(self.messages):
-            if msg1.get('is_system') or msg1.get('is_recalled'):
+            if msg1.is_system or msg1.is_recalled or not msg1.sender_participant_id:
                 continue
-            qq1 = msg1.get('qq', '')
-            time1 = parsed_times[index]
-
-            if not time1 or not qq1:
-                continue
-
-            max_lookahead = min(50, len(self.messages) - index - 1)
-            for next_index in range(index + 1, min(index + 1 + max_lookahead, len(self.messages))):
+            qq1 = msg1.sender_participant_id
+            for next_index in range(index + 1, min(index + 51, len(self.messages))):
                 msg2 = self.messages[next_index]
-                if msg2.get('is_system') or msg2.get('is_recalled'):
-                    continue
-                qq2 = msg2.get('qq', '')
-                time2 = parsed_times[next_index]
-
-                if not time2 or not qq2 or qq1 == qq2:
-                    continue
-
-                time_diff = (time2 - time1).total_seconds() / 60
+                time_diff = (msg2.timestamp_ms - msg1.timestamp_ms) / 60000
                 if time_diff > self.conversation_window:
                     break
-
-                conversation_score = self._calculate_conversation_score(msg1, msg2, time_diff)
-                if conversation_score > 0:
-                    pair = undirected_pair(qq1, qq2)
-                    conversations[pair] += conversation_score
+                qq2 = msg2.sender_participant_id
+                if msg2.is_system or msg2.is_recalled or not qq2 or qq1 == qq2:
+                    continue
+                pair = undirected_pair(qq1, qq2)
+                conversations[pair] += self._calculate_conversation_score(msg1, msg2, time_diff)
 
         return dict(conversations)
 
-    def _calculate_conversation_score(self, msg1: Dict, msg2: Dict, time_diff: float) -> float:
+    def _calculate_conversation_score(self, msg1: Message, msg2: Message, time_diff: float) -> float:
         score = 0.0
 
         if time_diff <= 5:
@@ -140,28 +97,13 @@ class NetworkAnalyzer:
         elif time_diff <= self.conversation_window:
             score += 0.1
 
-        content1 = msg1.get('content', '')
-        content2 = msg2.get('content', '')
-        qq1 = msg1.get('qq', '')
-        qq2 = msg2.get('qq', '')
-
-        m1_mentions = msg1.get('mentions')
-        m2_mentions = msg2.get('mentions')
-        if not isinstance(m1_mentions, list):
-            m1_mentions = []
-        if not isinstance(m2_mentions, list):
-            m2_mentions = []
-
-        if qq2 and (qq2 in m1_mentions):
+        content1, content2 = msg1.text, msg2.text
+        qq1, qq2 = msg1.sender_participant_id, msg2.sender_participant_id
+        if qq2 in msg1.mentions or qq1 in msg2.mentions:
             score += 0.55
-        elif qq1 and (qq1 in m2_mentions):
-            score += 0.55
-        elif (qq2 and f'@{qq2}' in content1) or (qq1 and f'@{qq1}' in content2):
+        elif f"@{qq2}" in content1 or f"@{qq1}" in content2:
             score += 0.35
-
-        if msg2.get('reply_to_qq') and msg2.get('reply_to_qq') == qq1:
-            score += 0.6
-        elif msg1.get('reply_to_qq') and msg1.get('reply_to_qq') == qq2:
+        if msg2.reply_sender == qq1 or msg1.reply_sender == qq2:
             score += 0.6
 
         if messages_related(content1, content2):
@@ -175,10 +117,10 @@ class NetworkAnalyzer:
     def _analyze_content_similarity(self) -> Dict[Tuple[str, str], float]:
         user_contents = defaultdict(list)
         for message in self.messages:
-            if message.get('is_system') or message.get('is_recalled'):
+            if message.is_system or message.is_recalled:
                 continue
-            qq = message.get('qq', '')
-            content = str(message.get('content', '') or '').strip()
+            qq = message.sender_participant_id
+            content = message.text
             if not content:
                 continue
             if qq and len(content) > 2:
@@ -243,7 +185,8 @@ class NetworkAnalyzer:
     ) -> Dict:
         try:
             from functools import partial
-            from multiprocessing import Pool, cpu_count
+            from multiprocessing import cpu_count
+            from multiprocessing.pool import ThreadPool
 
             calc_func = partial(
                 calc_pair_similarity,
@@ -251,7 +194,8 @@ class NetworkAnalyzer:
                 user_word_sets=user_word_sets,
             )
             num_processes = max(1, min(cpu_count() - 1, 4))
-            with Pool(num_processes) as pool:
+            # 共享只读词集合，避免每批成员对都跨进程序列化整份聊天。
+            with ThreadPool(num_processes) as pool:
                 results = pool.map(calc_func, user_pairs, chunksize=10)
 
             similarities = {}
@@ -336,6 +280,3 @@ class NetworkAnalyzer:
 
         self.stats.total_edges = len(self.stats.edges)
         self.stats.interaction_matrix = {f'{pair[0]}_{pair[1]}': weight for pair, weight in filtered_weights.items()}
-
-    def _parse_time(self, time_str: str) -> Optional[datetime]:
-        return parse_timestamp(time_str)

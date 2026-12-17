@@ -174,7 +174,6 @@ function displayPersonalStats(stats) {
     setText('stat-forward-count', forward, 0);
     setText('stat-emoji-count', emoji, 0);
     setText('stat-link-count', stats.link_count ?? 0, 0);
-    setText('stat-system-count', stats.system_count ?? 0, 0);
     setText('stat-recall-count', stats.recall_count ?? 0, 0);
 
     // 全量 ElementType 统计（概览）
@@ -381,7 +380,7 @@ function renderGroupOverview(stats) {
     // 谁最多（带数值）
     const formatTop = (item) => {
         if (!item) return '-';
-        const member = appState.memberIndex?.byQQ?.[item.qq] || null;
+        const member = appState.memberIndex?.byId?.[item.qq] || null;
         if (typeof formatMemberDisplay === 'function') {
             const disp = formatMemberDisplay(member, item.name || item.qq);
             return `${disp.main} × ${item.count}`;
@@ -491,7 +490,7 @@ function renderGroupTopMetrics(stats) {
 
     const formatTop = (item) => {
         if (!item) return '-';
-        const member = appState.memberIndex?.byQQ?.[item.qq] || null;
+        const member = appState.memberIndex?.byId?.[item.qq] || null;
         if (typeof formatMemberDisplay === 'function') {
             const disp = formatMemberDisplay(member, item.name || item.qq);
             return `${disp.main} × ${item.count}`;
@@ -507,7 +506,6 @@ function renderGroupTopMetrics(stats) {
         { label: '转发最多', value: formatTop(stats.top_forward_sender) },
         { label: '发文件最多', value: formatTop(stats.top_file_sender) },
         { label: '红包/钱包最多', value: formatTop(stats.top_wallet_sender) },
-        { label: '系统事件最多', value: formatTop(stats.top_system_sender) },
         { label: '含@消息最多', value: formatTop(stats.top_mention_sender) },
         { label: '回复消息最多', value: formatTop(stats.top_reply_sender) },
         { label: '含媒体/附件最多', value: formatTop(stats.top_media_sender) }

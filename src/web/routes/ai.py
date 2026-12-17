@@ -3,16 +3,20 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from flask import jsonify, request
+from flask import Blueprint, jsonify, request
 
 from src.config import Config
-from src.web.services.ai_context import prepare_ai_summary_context
-from src.web.services.conversation_loader import load_conversation_and_messages
+from src.services.ai_context import prepare_ai_summary_context
+from src.repositories.conversation_repository import get_conversation
 
 
 logger = logging.getLogger(__name__)
+bp = Blueprint("ai", __name__)
+
+
+@bp.get("/api/ai/status")
 def ai_status():
-    """T044: 检查AI服务状态"""
+    """检查AI服务状态"""
     try:
         api_key = Config.OPENAI_API_KEY
         is_available = bool(api_key)
@@ -28,6 +32,7 @@ def ai_status():
         logger.error(f"Error checking AI status: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
+@bp.post("/api/test-ai-connection")
 def test_ai_connection():
     """测试AI连接配置"""
     try:
@@ -58,35 +63,21 @@ def test_ai_connection():
         logger.error(f"Error testing AI connection: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
+@bp.post("/api/ai/token-estimate")
 def token_estimate():
-    """T045: Token预估API"""
-    try:
-        data = request.get_json()
-        filename = data.get('filename')
-        max_tokens = data.get('max_tokens', Config.DEFAULT_CONTEXT_BUDGET)
+    from src.services.token_estimator import estimate_messages
 
-        if not filename:
-            return jsonify({'success': False, 'error': '未指定文件'}), 400
+    data = request.get_json()
+    if not isinstance(data, dict):
+        raise ValueError("请提供文件名和预算")
+    messages = get_conversation(data.get("filename")).messages
+    estimate, strategy = estimate_messages(messages, data.get("max_tokens", Config.DEFAULT_CONTEXT_BUDGET))
+    return jsonify(success=True, estimate=estimate, pruning_strategy=strategy)
 
-        try:
-            _conv, messages, _warnings = load_conversation_and_messages(filename)
-        except FileNotFoundError:
-            return jsonify({'success': False, 'error': '文件不存在'}), 404
 
-        from src.data_pruner import DataPruner
-
-        pruner = DataPruner(max_tokens)
-        pruner.load_messages(messages)
-        estimate = pruner.estimate_tokens()
-        strategy = pruner.calculate_pruning_strategy()
-
-        return jsonify({'success': True, 'estimate': estimate, 'pruning_strategy': strategy})
-    except Exception as e:
-        logger.error(f"Error estimating tokens: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
-
+@bp.post("/api/ai/summary")
 def generate_summary():
-    """T056: 生成AI总结 - 支持从缓存数据或实时分析"""
+    """生成AI总结 - 支持从缓存数据或实时分析"""
     try:
         data = request.get_json() or {}
 
@@ -196,8 +187,9 @@ def generate_summary():
         logger.error(f"Error generating summary: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
 
+@bp.post("/api/ai/summary/stream")
 def generate_summary_stream():
-    """T056b: 流式生成AI总结 - 支持从缓存数据或实时分析"""
+    """流式生成AI总结 - 支持从缓存数据或实时分析"""
     from flask import Response, stream_with_context
 
     try:

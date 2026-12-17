@@ -78,6 +78,7 @@ def calc_pair_similarity(
     else:
         words1 = user_word_sets.get(qq1, set())
         words2 = user_word_sets.get(qq2, set())
-        union_size = len(words1 | words2)
-        similarity = len(words1 & words2) / union_size if union_size else 0.0
+        intersection = len(words1 & words2)
+        union_size = len(words1) + len(words2) - intersection
+        similarity = intersection / union_size if union_size else 0.0
     return pair, similarity

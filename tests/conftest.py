@@ -10,12 +10,12 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")
     from app import app
     from src.config import Config
-    from src.web.services import conversation_loader
+    from src.repositories import conversation_repository
 
     monkeypatch.setattr(Config, "OPENAI_API_KEY", "")
     monkeypatch.setitem(app.config, "TESTING", True)
     # 每个测试独立验证缓存命中和失效。
-    monkeypatch.setattr(conversation_loader, "_CONV_CACHE", {})
+    conversation_repository.clear_cache()
     d = tmp_path / "texts"
     d.mkdir(exist_ok=True)
     rows = []
@@ -28,15 +28,13 @@ def client(tmp_path, monkeypatch):
         (33333, "小丙", "竹园丙二"),
     ], 1):
         rows.append({
-            "timestamp": 1700000000 + i,
-            "messageId": str(i),
+            "timestamp": (1700000000 + i) * 1000, "seq": str(i), "id": str(i),
+            "type": "system" if i == 6 else "text",
             "sender": {"uid": f"u_{uid}", "uin": str(uid), "name": name},
-            "content": {"text": content},
-            "rawMessage": {
-                "sendMemberName": name,
-                "elements": [{"elementType": 1, "textElement": {"atType": 0, "content": content}}],
-            },
-            "isRecalled": i == 5, "isSystemMessage": i == 6,
+            "content": {"text": content, "elements": [
+                {"type": "system" if i == 6 else "text", "data": {"text": content}},
+            ]},
+            "recalled": i == 5, "system": i == 6,
         })
     (d / "demo.json").write_text(json.dumps({
         "chatInfo": {"type": "group", "name": "合成群聊"}, "messages": rows,

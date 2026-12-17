@@ -16,9 +16,26 @@ class ElementType(IntEnum):
     WALLET = 9
     ARK = 10
     MFACE = 11
+    LIVEGIFT = 12
+    STRUCTLONGMSG = 13
     MARKDOWN = 14
+    GIPHY = 15
     MULTIFORWARD = 16
     INLINEKEYBOARD = 17
+    INTEXTGIFT = 18
+    CALENDAR = 19
+    YOLOGAMERESULT = 20
+    AVRECORD = 21
+    FEED = 22
+    TOFURECORD = 23
+    ACEBUBBLE = 24
+    ACTIVITY = 25
+    TOFU = 26
+    FACEBUBBLE = 27
+    SHARELOCATION = 28
+    TASKTOPMSG = 29
+    RECOMMENDEDMSG = 43
+    ACTIONBAR = 44
 
 
 ELEMENTS = {
@@ -27,6 +44,15 @@ ELEMENTS = {
     "reply": ElementType.REPLY, "system": ElementType.GREYTIP, "wallet": ElementType.WALLET,
     "json": ElementType.ARK, "market_face": ElementType.MFACE, "markdown": ElementType.MARKDOWN,
     "forward": ElementType.MULTIFORWARD, "inline_keyboard": ElementType.INLINEKEYBOARD,
+    "giphy": ElementType.GIPHY, "live_gift": ElementType.LIVEGIFT,
+    "struct_long_msg": ElementType.STRUCTLONGMSG, "intext_gift": ElementType.INTEXTGIFT,
+    "calendar": ElementType.CALENDAR, "yolo_game_result": ElementType.YOLOGAMERESULT,
+    "av_record": ElementType.AVRECORD, "feed": ElementType.FEED,
+    "tofu_record": ElementType.TOFURECORD, "ace_bubble": ElementType.ACEBUBBLE,
+    "activity": ElementType.ACTIVITY, "tofu": ElementType.TOFU,
+    "face_bubble": ElementType.FACEBUBBLE, "share_location": ElementType.SHARELOCATION,
+    "task_top_msg": ElementType.TASKTOPMSG, "recommended_msg": ElementType.RECOMMENDEDMSG,
+    "action_bar": ElementType.ACTIONBAR,
 }
 
 

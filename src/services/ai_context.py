@@ -1,13 +1,8 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 from src.config import Config
-from src.group_analyzer import GroupAnalyzer
-from src.network_analyzer import NetworkAnalyzer
-from src.personal_analyzer import PersonalAnalyzer
-
-from .conversation_loader import safe_texts_file_path, load_conversation_and_messages
+from src.repositories.conversation_repository import get_conversation, safe_chat_path
+from src.services import analysis
 
 
 def clamp_float(value, *, default: float, min_value: float, max_value: float) -> float:
@@ -34,56 +29,34 @@ def normalize_ai_summary_type(t: str) -> str:
 
 
 def load_ai_cached_data(data: dict) -> tuple[str, str | None, dict | None]:
-    """从 exports/.analysis_cache 读取缓存数据。"""
-    import pickle
+    from src.repositories.analysis_cache import load_cache
 
-    summary_type = normalize_ai_summary_type(data.get('type', 'personal'))
-    filename = data.get('filename')
-
-    cache_id = data.get('cache_id')
-    group_cache_id = data.get('group_cache_id')
-    network_cache_id = data.get('network_cache_id')
-
-    # 合并缓存模式（群体+网络）
-    if group_cache_id and network_cache_id:
-        group_cache_file = Path('exports/.analysis_cache') / f"{group_cache_id}.pkl"
-        network_cache_file = Path('exports/.analysis_cache') / f"{network_cache_id}.pkl"
-        if not group_cache_file.exists() or not network_cache_file.exists():
+    summary_type = normalize_ai_summary_type(data.get("type", "personal"))
+    filename = data.get("filename")
+    group_id, network_id = data.get("group_cache_id"), data.get("network_cache_id")
+    if group_id and network_id:
+        group_cache, network_cache = load_cache(group_id), load_cache(network_id)
+        if not group_cache or not network_cache:
             return summary_type, filename, None
-
-        with open(group_cache_file, 'rb') as f:
-            group_cache_content = pickle.load(f)
-        with open(network_cache_file, 'rb') as f:
-            network_cache_content = pickle.load(f)
-
-        group_data = group_cache_content.get('data', {})
-        network_data = network_cache_content.get('data', {})
-
-        # 优先使用较长的 chat_sample（若存在）；但统一逻辑会尽量从原文件重采样
-        chat_sample = group_data.get('chat_sample', '')
-        other = network_data.get('chat_sample', '')
-        if len(other or '') > len(chat_sample or ''):
-            chat_sample = other
-
-        filename = group_cache_content.get('filename') or filename
-        return 'group_and_network', filename, {
-            'group_stats': group_data.get('group_stats', {}),
-            'network_stats': network_data.get('network_stats', {}),
-            'chat_sample': chat_sample,
+        if group_cache.get("type") != "group" or network_cache.get("type") != "network":
+            return summary_type, filename, None
+        group_filename, network_filename = group_cache.get("filename"), network_cache.get("filename")
+        if not group_filename or group_filename != network_filename:
+            return summary_type, filename, None
+        group_data, network_data = group_cache.get("data") or {}, network_cache.get("data") or {}
+        if not isinstance(group_data, dict) or not isinstance(network_data, dict):
+            return summary_type, filename, None
+        filename = group_filename
+        return "group_and_network", filename, {
+            "group_stats": group_data.get("group_stats", group_data),
+            "network_stats": network_data.get("network_stats", network_data),
+            "chat_sample": max((group_data.get("chat_sample", ""), network_data.get("chat_sample", "")), key=len),
         }
-
-    # 单缓存模式
+    cache_id = data.get("cache_id")
     if cache_id:
-        cache_file = Path('exports/.analysis_cache') / f"{cache_id}.pkl"
-        if not cache_file.exists():
-            return summary_type, filename, None
-        with open(cache_file, 'rb') as f:
-            cache_content = pickle.load(f)
-        cached_data = cache_content.get('data')
-        filename = cache_content.get('filename') or filename
-        summary_type = normalize_ai_summary_type(cache_content.get('type', summary_type))
-        return summary_type, filename, cached_data
-
+        cache = load_cache(cache_id)
+        if cache:
+            return normalize_ai_summary_type(cache.get("type", summary_type)), cache.get("filename") or filename, cache.get("data")
     return summary_type, filename, None
 
 
@@ -110,20 +83,18 @@ def prepare_ai_summary_context(data: dict) -> dict:
     summary_type, filename, cached_data = load_ai_cached_data(data)
     summary_type = normalize_ai_summary_type(summary_type)
 
-    if not filename and not cached_data:
+    if not filename and cached_data is None:
         raise ValueError('未指定文件或缓存')
 
-    filepath = None
-    if filename:
-        filepath = safe_texts_file_path(filename)
-        if filepath is not None and (not filepath.exists()) and not cached_data:
-            raise FileNotFoundError('文件不存在')
-
-    # 个人总结只从原文件重新采样，群聊总结沿用缓存的样本。
     conv = None
     messages = []
-    if filepath is not None and filepath.exists():
-        conv, messages, _warnings = load_conversation_and_messages(filename)
+    if filename:
+        source = safe_chat_path(filename)
+        if source.exists():
+            conv = get_conversation(filename)
+            messages = conv.messages
+        elif cached_data is None:
+            raise FileNotFoundError("文件不存在")
 
     # 基于缓存/实时分析得到 stats
     qq = data.get('qq')
@@ -140,22 +111,16 @@ def prepare_ai_summary_context(data: dict) -> dict:
             group_stats_dict = (cached_data.get('group_stats') or {}) if isinstance(cached_data, dict) else {}
             network_stats_dict = (cached_data.get('network_stats') or {}) if isinstance(cached_data, dict) else {}
     else:
-        if not filepath or not filepath.exists():
+        if conv is None:
             raise FileNotFoundError('文件不存在')
 
         if summary_type == 'personal':
             if not qq:
                 raise ValueError('个人总结需要指定成员（QQ号/昵称）')
-            if conv is None:
-                conv, messages, _warnings = load_conversation_and_messages(filename)
-            analyzer = PersonalAnalyzer()
-            stats = analyzer.get_user_stats(conv, str(qq))
-            if not stats:
-                raise FileNotFoundError(f'未找到账号 {qq} 的数据')
-            stats_dict = stats.to_dict()
+            stats_dict = analysis.personal(conv, str(qq))
         else:
-            g = GroupAnalyzer(); g.load_messages(messages); group_stats_dict = g.analyze().to_dict()
-            n = NetworkAnalyzer(); n.load_messages(messages); network_stats_dict = n.analyze().to_dict()
+            group_stats_dict = analysis.group(conv)
+            network_stats_dict = analysis.network(conv)
 
     if summary_type == 'personal':
         # 缓存请求通常只带 cache_id。用统计对象的稳定 ID，避免按昵称或空值采样。
@@ -167,7 +132,6 @@ def prepare_ai_summary_context(data: dict) -> dict:
     return {
         'summary_type': summary_type,
         'filename': filename,
-        'filepath': filepath,
         'qq': qq,
         'max_tokens': max_tokens,
         'context_budget': context_budget,

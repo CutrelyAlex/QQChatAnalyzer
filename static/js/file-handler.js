@@ -91,7 +91,9 @@ async function loadFile() {
     // 异步估算Token（不阻塞UI）
     estimateTokensForFile(filename);
 
-    showStatusMessage("success", data.message);
+    const details = [data.message, data.message_count + " 条消息", data.member_count + " 位成员"];
+    if (data.warnings?.length) details.push(...data.warnings);
+    showStatusMessage("success", details.join(" · "));
     updateFooterStatus(`已加载 ${filename}`);
   } catch (error) {
     console.error("加载文件失败:", error);
@@ -111,7 +113,7 @@ async function loadFile() {
 async function estimateTokensForFile(filename) {
   try {
     const payload = { filename: filename };
-    // 这里的 max_tokens 指“输入聊天采样预算”，对应后端的 DataPruner.max_tokens
+    // max_tokens 表示输入聊天采样预算。
     if (typeof appState.aiContextTokens === "number") {
       payload.max_tokens = appState.aiContextTokens;
     }

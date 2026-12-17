@@ -25,23 +25,9 @@ class Config:
     
     # 数据处理配置
     MAX_FILE_SIZE_MB = int(os.getenv('MAX_FILE_SIZE_MB', 500))
-    MAX_MEMBERS = int(os.getenv('MAX_MEMBERS', 5000))
-    MAX_RECORDS_PER_LOAD = int(os.getenv('MAX_RECORDS_PER_LOAD', 1000000))
+    # 毫秒时间戳默认按本机时区展示，也可使用导出文件中的 UTC 时间。
+    JSON_TIMESTAMP_MODE = os.getenv("CIYUN_JSON_TIMESTAMP_MODE", "utc_to_local").strip().lower()
 
-    # JSON 时间戳语义：
-    # - utc_to_local: 把 '...Z' 当作 UTC（标准语义），后续展示用本地时区
-    # - wysiwyg: 忽略 Z/offset，把字符串中“看到的 HH:MM:SS”当作真实时间（不做时区转换）
-    #
-    # 说明：如果未显式设置 CIYUN_JSON_TIMESTAMP_MODE，则默认选择 utc_to_local。
-    _JSON_TIMESTAMP_MODE_RAW = os.getenv('CIYUN_JSON_TIMESTAMP_MODE', '').strip().lower()
-    if _JSON_TIMESTAMP_MODE_RAW in ('wysiwyg', 'literal', 'as_is', 'asis', 'no_tz', 'no_timezone'):
-        JSON_TIMESTAMP_MODE = 'wysiwyg'
-    elif _JSON_TIMESTAMP_MODE_RAW in ('utc_to_local', 'utc-local', 'utc2local', 'utc', 'standard'):
-        JSON_TIMESTAMP_MODE = 'utc_to_local'
-    else:
-        # 遵循 Z 的标准语义
-        JSON_TIMESTAMP_MODE = 'utc_to_local'
-    
     # AI总结配置
     DEFAULT_CONTEXT_BUDGET = int(os.getenv('DEFAULT_CONTEXT_BUDGET', 60000))
     DEFAULT_OUTPUT_TOKENS = int(os.getenv('DEFAULT_OUTPUT_TOKENS', 4000))
@@ -93,11 +79,10 @@ class Config:
         print(f"模型: {cls.OPENAI_MODEL}")
         print(f"API超时: {cls.OPENAI_REQUEST_TIMEOUT}s")
         print(f"最大文件: {cls.MAX_FILE_SIZE_MB}MB")
-        print(f"最大成员数: {cls.MAX_MEMBERS}")
         print(f"Context预算: {cls.DEFAULT_CONTEXT_BUDGET} tokens")
         print(f"输出长度: {cls.DEFAULT_OUTPUT_TOKENS} tokens")
         print(f"采样参数: temperature={cls.DEFAULT_TEMPERATURE}, top_p={cls.DEFAULT_TOP_P}")
-        print(f"JSON 时间戳模式: {getattr(cls, 'JSON_TIMESTAMP_MODE', 'utc_to_local')}")
+        print(f"JSON 时间戳模式: {cls.JSON_TIMESTAMP_MODE}")
         
         # 验证并显示问题
         issues = cls.validate_config()

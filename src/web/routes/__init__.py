@@ -1,35 +1,40 @@
-"""Blueprint registration.
+"""注册页面、业务接口和统一的错误响应。"""
 
-All routes keep the same URL paths and response shapes as the legacy app.py.
-"""
+from flask import jsonify, render_template
 
-from __future__ import annotations
+from src.repositories.conversation_repository import FileTooLarge
+from . import ai, analysis_cache, conversations, export, system
 
 
-def register_blueprints(app):
-    # Import locally to avoid import-time side effects / circular imports.
-    from .home import bp as home_bp
-    from .files import bp as files_bp
-    from .personal import bp as personal_bp
-    from .group import bp as group_bp
-    from .network import bp as network_bp
-    from .compare import bp as compare_bp
-    from .ai import bp as ai_bp
-    from .analysis_cache import bp as analysis_cache_bp
-    from .preview import bp as preview_bp
-    from .export import bp as export_bp
-    from .hotwords import bp as hotwords_bp
-    from .system import bp as system_bp
+def register_routes(app):
+    app.register_blueprint(conversations.bp)
+    app.register_blueprint(ai.bp)
+    app.register_blueprint(analysis_cache.bp)
+    app.register_blueprint(export.bp)
+    app.add_url_rule("/api/system/info", view_func=system.system_info)
 
-    app.register_blueprint(home_bp)
-    app.register_blueprint(files_bp)
-    app.register_blueprint(personal_bp)
-    app.register_blueprint(group_bp)
-    app.register_blueprint(network_bp)
-    app.register_blueprint(compare_bp)
-    app.register_blueprint(ai_bp)
-    app.register_blueprint(analysis_cache_bp)
-    app.register_blueprint(preview_bp)
-    app.register_blueprint(export_bp)
-    app.register_blueprint(hotwords_bp)
-    app.register_blueprint(system_bp)
+    @app.get("/")
+    def index():
+        return render_template("index.html")
+
+    @app.get("/favicon.ico")
+    def favicon():
+        return "", 204
+
+    @app.errorhandler(ValueError)
+    def invalid(error):
+        return jsonify(success=False, error=str(error)), 413 if isinstance(error, FileTooLarge) else 400
+
+    @app.errorhandler(FileNotFoundError)
+    def missing(error):
+        return jsonify(success=False, error="文件或分析缓存不存在"), 404
+
+    @app.errorhandler(LookupError)
+    def unknown_member(error):
+        return jsonify(success=False, error=str(error)), 404
+
+    @app.errorhandler(400)
+    @app.errorhandler(404)
+    @app.errorhandler(500)
+    def http_error(error):
+        return jsonify(success=False, error=error.name), error.code

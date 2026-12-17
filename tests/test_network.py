@@ -3,9 +3,13 @@ from itertools import combinations
 
 import pytest
 
-from src.network_analyzer import NetworkAnalyzer
-from src.network_text import calc_pair_similarity
-from src.txt_process import parse_timestamp
+from src.analysis.network.core import NetworkAnalyzer
+from src.analysis.network.text import calc_pair_similarity
+from src.domain.models import Message
+
+
+def message(when, who, text, **kwargs):
+    return Message(int(when.timestamp() * 1000), when, who, who, text, text, "text", **kwargs)
 
 
 @pytest.mark.slow
@@ -19,8 +23,7 @@ def test_network_parallel_matches_sequential(first, second, monkeypatch):
         for row in ((150 + 60 * n, f"other{n}"), (151 + 60 * n, f"other{n}"))
     ]
     base = datetime(2025, 1, 1)
-    messages = [{"qq": who, "sender": who, "content": "same words",
-                 "time": str(base + timedelta(minutes=m))} for m, who in rows]
+    messages = [message(base + timedelta(minutes=m), who, "same words") for m, who in rows]
 
     def edges(parallel):
         analyzer = NetworkAnalyzer(enable_parallel=parallel)
@@ -29,7 +32,7 @@ def test_network_parallel_matches_sequential(first, second, monkeypatch):
 
     sequential = edges(False)
     assert sequential == {"a_z": pytest.approx(1.28)}
-    # 防止多进程报错后静默退回串行，造成一致性测试假通过。
+    # 防止并行计算报错后静默退回串行，造成一致性测试假通过。
     def fail_fallback(*args):
         pytest.fail("并行分析意外回退到了串行路径")
 
@@ -37,62 +40,36 @@ def test_network_parallel_matches_sequential(first, second, monkeypatch):
     assert edges(True) == sequential
 
 
-def test_conversation_timestamps_are_parsed_once_per_usable_message(monkeypatch):
+def test_conversations_use_epoch_without_reparsing(monkeypatch):
     base = datetime(2025, 1, 1)
     messages = [
-        {
-            "qq": "" if index % 31 == 0 else f"user{index % 4}",
-            "time": str(base + timedelta(seconds=15 * index)),
-            "content": f"message {index}",
-            "is_system": index % 37 == 0,
-            "is_recalled": index % 41 == 0,
-        }
-        for index in range(240)
+        message(base + timedelta(seconds=15 * i), "" if i % 31 == 0 else f"user{i % 4}",
+                f"message {i}", is_system=i % 37 == 0, is_recalled=i % 41 == 0)
+        for i in range(240)
     ]
     analyzer = NetworkAnalyzer(enable_parallel=False)
-    analyzer.load_messages(messages)
-
-    # Preserve the original nested-scan implementation as a small correctness
-    # reference for this mixed set of ordinary and skipped messages.
+    analyzer.load_messages(reversed(messages))
     reference = {}
-    for index, first in enumerate(analyzer.messages):
-        if first.get("is_system") or first.get("is_recalled"):
+    for index, first in enumerate(messages):
+        if first.is_system or first.is_recalled or not first.sender_participant_id:
             continue
-        qq1 = first.get("qq", "")
-        time1 = parse_timestamp(first.get("time", ""))
-        if not time1 or not qq1:
-            continue
-        for next_index in range(index + 1, min(index + 51, len(analyzer.messages))):
-            second = analyzer.messages[next_index]
-            if second.get("is_system") or second.get("is_recalled"):
+        for second in messages[index + 1:index + 51]:
+            if second.is_system or second.is_recalled or not second.sender_participant_id:
                 continue
-            qq2 = second.get("qq", "")
-            time2 = parse_timestamp(second.get("time", ""))
-            if not time2 or not qq2 or qq1 == qq2:
+            if first.sender_participant_id == second.sender_participant_id:
                 continue
-            diff = (time2 - time1).total_seconds() / 60
+            diff = (second.parsed_time - first.parsed_time).total_seconds() / 60
             if diff > analyzer.conversation_window:
                 break
+            pair = tuple(sorted((first.sender_participant_id, second.sender_participant_id)))
             score = analyzer._calculate_conversation_score(first, second, diff)
-            if score > 0:
-                from src.network_text import undirected_pair
-                pair = undirected_pair(qq1, qq2)
-                reference[pair] = reference.get(pair, 0.0) + score
+            reference[pair] = reference.get(pair, 0.0) + score
 
-    calls = 0
-    parse_time = analyzer._parse_time
+    def fail_display_time(_):
+        pytest.fail("网络分析不应生成时间字符串")
 
-    def counted_parse(value):
-        nonlocal calls
-        calls += 1
-        return parse_time(value)
-
-    monkeypatch.setattr(analyzer, "_parse_time", counted_parse)
+    monkeypatch.setattr(Message, "time", property(fail_display_time))
     assert analyzer._extract_conversations() == pytest.approx(reference)
-    assert calls == sum(
-        not message.get("is_system") and not message.get("is_recalled")
-        for message in analyzer.messages
-    )
 
 
 def test_similarity_candidates_match_full_pair_scan_and_skip_disjoint_users(monkeypatch):
@@ -113,12 +90,12 @@ def test_similarity_candidates_match_full_pair_scan_and_skip_disjoint_users(monk
 
     analyzer = NetworkAnalyzer(enable_parallel=False)
     analyzer.messages = [
-        {"qq": qq, "content": content}
+        message(datetime(2025, 1, 1), qq, content)
         for qq, messages in contents.items()
         for content in messages
     ]
     actual_calls = []
-    import src.network_analyzer_core as network_core
+    import src.analysis.network.core as network_core
     original = network_core.calc_pair_similarity
 
     def counted_similarity(pair, user_contents, user_word_sets=None):

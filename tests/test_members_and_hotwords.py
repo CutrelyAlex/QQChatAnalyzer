@@ -21,7 +21,7 @@ def test_same_name_keeps_members_separate(client):
     data = json.loads(path.read_text(encoding="utf-8"))
     for row in data["messages"]:
         if row["sender"]["uid"] == "u_22222":
-            row["rawMessage"]["sendMemberName"] = "新名"
+            row["sender"]["name"] = "新名"
     path.write_text(json.dumps(data), encoding="utf-8")
     users = read_json(client.get("/api/personal/list/demo.json"))["users"]
     assert {u["id"]: u["names"] for u in users if u["name"] == "新名"} == {

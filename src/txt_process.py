@@ -1,7 +1,7 @@
 """TXT 相关的预处理与清理逻辑。
 
 说明：
-- JSON：chat_import 已产出 clean_text（Message.text / content_text），可直接用于分词/热词，不再需要复杂的二次清理。
+- JSON 导入器将正文存入 Message.text，展示原文存入 Message.content_text。
 - TXT：仍可能存在 [图片]/[表情]/撤回提示/URL/XML等，需要清理与降噪。
 """
 
@@ -282,7 +282,7 @@ def cut_words(lines_to_process: List[str], top_words_num: int, nicknames: List[s
 
     from .RemoveWords import remove_words
 
-    words: List[str] = []
+    word_counts = collections.Counter()
 
     sorted_nicknames: List[str] = []
     if nicknames:
@@ -300,13 +300,12 @@ def cut_words(lines_to_process: List[str], top_words_num: int, nicknames: List[s
             assume_clean=True,
         )
 
-        words.extend(
+        word_counts.update(
             word
             for word in jieba.cut(s_cleaned, cut_all=False)
             if len(word) > 1 and word not in remove_words and (not _is_noise_token(word))
         )
 
-    word_counts = collections.Counter(words)
     words_top = word_counts.most_common(int(top_words_num or 0))
     return word_counts, words_top
 

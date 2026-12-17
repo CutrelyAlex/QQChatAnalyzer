@@ -3,13 +3,12 @@
 当前仅支持：
 - HTML 群聊年度总结（模板：group_year_summary）
 
-导出数据来源：群体分析缓存（exports/.analysis_cache/<id>.pkl）。
+导出数据来源：群体分析缓存（exports/.analysis_cache/<id>.json）。
 """
 
 from __future__ import annotations
 
 import logging
-import pickle
 import json
 from datetime import datetime
 from pathlib import Path
@@ -18,12 +17,17 @@ from urllib.parse import quote
 
 from uuid import uuid4
 
-from flask import jsonify, make_response, render_template, request
+from flask import Blueprint, jsonify, make_response, render_template, request
 
-from src.web.services.conversation_loader import load_conversation_and_messages
+from src.repositories.conversation_repository import get_conversation
+from src.repositories.analysis_cache import load_cache
+from src.services.conversations import examples
 
 
 logger = logging.getLogger(__name__)
+
+
+bp = Blueprint("export", __name__)
 
 
 def _json_error(message: str, status: int = 400):
@@ -77,33 +81,6 @@ def _word_count_map(group_stats: Dict[str, Any]) -> Dict[str, int]:
 		except Exception:
 			continue
 	return m
-
-
-def _collect_examples_for_word(messages: List[Dict[str, Any]], word: str, limit: int = 5) -> List[Dict[str, Any]]:
-	# messages 是 web/services/conversation_loader.py 输出的 dict 列表
-	# 关键字段：time/sender/qq/content
-	out: List[Dict[str, Any]] = []
-	if not word:
-		return out
-
-	for m in messages:
-		try:
-			content = (m.get('content') or '').strip()
-			if not content:
-				continue
-			if word not in content:
-				continue
-			out.append({
-				'timestamp': m.get('time', ''),
-				'sender': m.get('sender', ''),
-				'qq': m.get('qq', ''),
-				'content': content,
-			})
-			if len(out) >= limit:
-				break
-		except Exception:
-			continue
-	return out
 
 
 def _top_speakers_from_stats(group_stats: Dict[str, Any], top_n: int = 5) -> List[Dict[str, Any]]:
@@ -166,6 +143,7 @@ def _pick_sleepy_titles(group_stats: Dict[str, Any]) -> tuple[Optional[Dict[str,
 	return _best_in_hours([0, 1, 2, 3, 4, 5]), _best_in_hours([6, 7, 8, 9])
 
 
+@bp.post("/api/export/<format_type>")
 def export_report(format_type: str):
 	"""导出报告。
 
@@ -191,12 +169,12 @@ def export_report(format_type: str):
 		if len(selected_words) != 8:
 			return _json_error('请恰好选择 8 个热词', 400)
 
-		cache_file = Path('exports/.analysis_cache') / f"{cache_id}.pkl"
-		if not cache_file.exists():
-			return _json_error('缓存不存在', 404)
-
-		with open(cache_file, 'rb') as f:
-			cache_data = pickle.load(f)
+		try:
+			cache_data = load_cache(cache_id)
+		except ValueError as exc:
+			return _json_error(str(exc), 400)
+		if not cache_data:
+			return _json_error('缓存不存在或版本不受支持', 404)
 
 		if cache_data.get('type') != 'group':
 			return _json_error('所选缓存不是群体分析类型', 400)
@@ -209,14 +187,14 @@ def export_report(format_type: str):
 		word_to_count = _word_count_map(group_stats)
 
 		# 拉取例句：直接读取原文件的规范化消息
-		_conv, messages, _warnings = load_conversation_and_messages(str(filename))
+		chat = get_conversation(filename)
 
 		selected_hotwords: List[Dict[str, Any]] = []
 		for w in selected_words:
 			selected_hotwords.append({
 				'word': w,
 				'count': int(word_to_count.get(w, 0) or 0),
-				'examples': _collect_examples_for_word(messages, w, limit=5),
+				'examples': examples(chat, w, limit=5)["examples"],
 			})
 
 		# 4 页：每页 2 个热词
@@ -266,6 +244,7 @@ def export_report(format_type: str):
 # ==================================================
 
 
+@bp.post("/api/export/network/png/start")
 def export_network_png_start():
 	"""Start a stitched network PNG export job.
 
@@ -307,6 +286,7 @@ def export_network_png_start():
 		return _json_error(f'启动导出失败：{e}', 500)
 
 
+@bp.post("/api/export/network/png/tile")
 def export_network_png_tile():
 	"""Upload one tile image for a network PNG export job.
 
@@ -360,6 +340,7 @@ def export_network_png_tile():
 		return _json_error(f'上传分块失败：{e}', 500)
 
 
+@bp.post("/api/export/network/png/finish")
 def export_network_png_finish():
 	"""Finish stitching all tiles into a single big PNG.
 

@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from .elements import ElementType
+
 
 @dataclass(slots=True)
 class Participant:
@@ -41,6 +43,10 @@ class Message:
     reply_sender: str = ""
     is_system: bool = False
     is_recalled: bool = False
+
+    @property
+    def is_reply(self) -> bool:
+        return bool(self.reply_id) or self.message_type == "reply" or ElementType.REPLY in self.element_counts
 
     @property
     def time(self) -> str:

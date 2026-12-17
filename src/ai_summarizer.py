@@ -5,57 +5,20 @@ AI总结模块 - 使用OpenAI生成创意风格的聊天总结
 import os
 import json
 import logging
-import math
 from typing import Dict, List, Any, Optional
 from collections import defaultdict
 
 from .prompts import get_system_prompt
+from .domain.models import Message
+from .services.token_estimator import estimate_tokens
 
 logger = logging.getLogger(__name__)
-
-# OpenAI 客户端
-_openai_client = None
-
-
-def get_openai_client():
-    """获取或创建OpenAI客户端"""
-    global _openai_client
-    
-    if _openai_client is None:
-        try:
-            from openai import OpenAI
-            
-            api_key = os.environ.get('OPENAI_API_KEY', '')
-            base_url = os.environ.get('OPENAI_API_BASE', '')
-            
-            if not api_key:
-                return None
-            
-            kwargs = {'api_key': api_key}
-            if base_url:
-                kwargs['base_url'] = base_url
-            
-            _openai_client = OpenAI(**kwargs)
-        except ImportError:
-            logger.warning("OpenAI library not installed. Run: pip install openai")
-            return None
-        except Exception as e:
-            logger.error(f"Failed to create OpenAI client: {e}")
-            return None
-    
-    return _openai_client
-
 
 class AISummarizer:
     """
     AI总结器 - 使用OpenAI生成创意风格的聊天总结
     支持完整聊天记录的智能稀疏切分
     """
-    
-    # Token估算系数
-    CHARS_PER_TOKEN_CN = 1.5  # 中文字符约1.5字符/token
-    CHARS_PER_TOKEN_EN = 4.0  # 英文字符约4字符/token
-    MESSAGE_OVERHEAD = 4      # 每条消息的额外token开销
     
     # 上下文Token预算分配（基于模型最大上下文）
     DEFAULT_CONTEXT_BUDGET = 60000  # 默认聊天样本Token预算
@@ -98,12 +61,8 @@ class AISummarizer:
             default=0.9,
         )
         
-        # 如果提供了自定义配置，创建新客户端；否则使用全局客户端
-        if api_key or base_url:
-            self.client = self._create_custom_client(api_key, base_url)
-        else:
-            self.client = get_openai_client()
-    
+        self.client = self._create_custom_client(api_key, base_url)
+
     def _create_custom_client(self, api_key: str = None, base_url: str = None):
         """创建自定义OpenAI客户端"""
         try:
@@ -150,33 +109,6 @@ class AISummarizer:
             return float(max_value)
         return float(v)
     
-    def _estimate_message_tokens(self, content: str) -> int:
-        """
-        估算单条消息的token数
-        
-        使用混合策略：
-        - 中文字符按 1.5 字符/token
-        - 英文/数字按 4 字符/token
-        - 加上消息格式开销
-        """
-        if not content:
-            return self.MESSAGE_OVERHEAD
-        
-        cn_chars = 0
-        en_chars = 0
-        
-        for char in str(content):
-            if '\u4e00' <= char <= '\u9fff':  # 中文
-                cn_chars += 1
-            else:
-                en_chars += 1
-        
-        tokens = (cn_chars / self.CHARS_PER_TOKEN_CN) + \
-                 (en_chars / self.CHARS_PER_TOKEN_EN) + \
-                 self.MESSAGE_OVERHEAD
-        
-        return int(math.ceil(tokens))
-
     def _chat_budget_tokens(self) -> int:
         """为聊天样本分配 token 预算。
         """
@@ -237,17 +169,17 @@ class AISummarizer:
 
         return " ".join(parts)
 
-    def _message_dirty_text(self, msg: Dict[str, Any]) -> str:
+    def _message_dirty_text(self, msg: Message) -> str:
         """为 AI 聊天样本生成“时间 + 不干净文本”的正文部分。"""
-        raw = (msg.get('content_raw') or '').strip()
+        raw = (msg.content_text or msg.text or '').strip()
         if raw:
             return raw
 
         # 退化：没有 raw text 时，用 element_counts 还原“发生了什么”
-        tokens = self._element_counts_to_tokens(msg.get('element_counts') or {})
+        tokens = self._element_counts_to_tokens(msg.element_counts or {})
         return tokens.strip()
     
-    def _sparse_sample_messages(self, messages: List[Dict[str, Any]], 
+    def _sparse_sample_messages(self, messages: List[Message],
                                  target_qq: str = None) -> str:
         """
         智能稀疏采样聊天记录
@@ -259,7 +191,7 @@ class AISummarizer:
         4. 在每个采样日期内，均匀采样消息
         
         Args:
-            messages: 完整的消息列表 [{time, sender, qq, content}, ...]
+            messages: 规范化消息列表
             target_qq: 可选，如果指定则只采样该QQ的消息（用于个人分析）
         
         Returns:
@@ -277,7 +209,7 @@ class AISummarizer:
         
         # 如果指定了target_qq，先过滤消息
         if target_qq:
-            messages = [m for m in messages if m.get('qq') == target_qq]
+            messages = [m for m in messages if m.sender_participant_id == target_qq]
         
         if not messages:
             return ""
@@ -285,23 +217,18 @@ class AISummarizer:
         # 按日期分组
         messages_by_date = defaultdict(list)
         for msg in messages:
-            time_str = msg.get('time', '')
-            try:
-                date_str = time_str[:10] if len(time_str) >= 10 else 'unknown'
-            except:
-                date_str = 'unknown'
-            messages_by_date[date_str].append(msg)
-        
+            messages_by_date[msg.parsed_time.date()].append(msg)
+
         # 估算总Token数
         total_tokens = 0
         for date_messages in messages_by_date.values():
             for msg in date_messages:
                 content = self._message_dirty_text(msg)
-                sender = msg.get('sender', '')
-                time_str = msg.get('time', '')
+                sender = msg.sender_name
+                time_str = msg.time
                 # 估算格式化后的Token数: [time] sender: content
                 formatted = f"[{time_str}] {sender}: {content}"
-                total_tokens += self._estimate_message_tokens(formatted)
+                total_tokens += estimate_tokens(formatted)
         
         logger.info(f"Total estimated tokens: {total_tokens}, budget: {available_budget}")
         
@@ -335,8 +262,8 @@ class AISummarizer:
         for date in selected_dates:
             day_messages = messages_by_date[date]
             day_tokens = sum(
-                self._estimate_message_tokens(
-                    f"[{m.get('time', '')}] {m.get('sender', '')}: {self._message_dirty_text(m)}"
+                estimate_tokens(
+                    f"[{m.time}] {m.sender_name}: {self._message_dirty_text(m)}"
                 )
                 for m in day_messages
             )
@@ -358,8 +285,8 @@ class AISummarizer:
 
         # 兜底：如果采样后仍然超过预算，再做一次全局均匀采样（保证至少留 1 条）
         sampled_tokens = sum(
-            self._estimate_message_tokens(
-                f"[{m.get('time', '')}] {m.get('sender', '')}: {self._message_dirty_text(m)}"
+            estimate_tokens(
+                f"[{m.time}] {m.sender_name}: {self._message_dirty_text(m)}"
             )
             for m in sampled_messages
         )
@@ -376,7 +303,7 @@ class AISummarizer:
         
         return self._format_messages(sampled_messages)
     
-    def _format_messages(self, messages: List[Dict[str, Any]]) -> str:
+    def _format_messages(self, messages: List[Message]) -> str:
         """
         将消息列表格式化为字符串
         
@@ -388,8 +315,8 @@ class AISummarizer:
         """
         lines = []
         for msg in messages:
-            time_str = msg.get('time', '')
-            sender = msg.get('sender', '')
+            time_str = msg.time
+            sender = msg.sender_name
             content = self._message_dirty_text(msg)
             # 即使没有纯文本，也尽量用 element_counts 形成占位符，避免 AI 没有任何“聊天内容”可读
             if content:
@@ -403,7 +330,7 @@ class AISummarizer:
         stats: Optional[Dict[str, Any]] = None,
         group_stats: Optional[Dict[str, Any]] = None,
         network_stats: Optional[Dict[str, Any]] = None,
-        messages: Optional[List[Dict[str, Any]]] = None,
+        messages: Optional[List[Message]] = None,
         qq: Optional[str] = None,
         chat_sample: str = "",
     ) -> Dict[str, Any]:
@@ -696,8 +623,8 @@ class AISummarizer:
         if network_stats:
             total_nodes = network_stats.get('total_nodes', 0)
             total_edges = network_stats.get('total_edges', 0)
-            density = network_stats.get('network_density', network_stats.get('density', 0))
-            avg_clustering = network_stats.get('average_clustering', network_stats.get('avg_clustering_coefficient', 0))
+            density = network_stats.get('network_density', 0)
+            avg_clustering = network_stats.get('average_clustering', 0)
             communities = network_stats.get('communities', [])
             most_popular = network_stats.get('most_popular_user', {})
             most_active_pair = network_stats.get('most_active_pair', {})

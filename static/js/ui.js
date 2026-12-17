@@ -291,8 +291,8 @@ function drawMemberRankingChart(memberMessageCount) {
     const fromIndex =
       typeof appState !== "undefined"
         ? (
-            appState.memberIndex?.byQQ?.[item.qq]?.name ||
-            appState.memberIndex?.byQQ?.[item.qq]?.names?.slice(-1)?.[0] ||
+            appState.memberIndex?.byId?.[item.qq]?.name ||
+            appState.memberIndex?.byId?.[item.qq]?.names?.slice(-1)?.[0] ||
             ""
           )
             .toString()
@@ -349,6 +349,7 @@ function drawMessageTypeChart(stats) {
     { label: "表情", value: stats.emoji_ratio || 0 },
     { label: "链接", value: stats.link_ratio || 0 },
     { label: "转发", value: stats.forward_ratio || 0 },
+    { label: "其他", value: stats.other_ratio || 0 },
   ];
 
   // 过滤掉为0的类型
@@ -367,6 +368,7 @@ function drawMessageTypeChart(stats) {
     "rgba(251, 146, 60, 0.8)", // 橙
     "rgba(168, 85, 247, 0.8)", // 紫
     "rgba(236, 72, 153, 0.8)", // 粉
+    "rgba(100, 116, 139, 0.8)", // 灰
   ];
 
   charts.messageType = new Chart(canvas, {

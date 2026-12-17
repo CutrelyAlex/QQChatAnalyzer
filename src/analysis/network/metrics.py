@@ -128,7 +128,8 @@ def detect_communities(stats, qq_to_name: Dict[str, str]) -> None:
     if not stats.edges:
         return
 
-    import random
+    from random import Random
+    random = Random(0)
 
     adj_list, edge_weights = _build_graph_structures(stats)
     nodes = [n['id'] for n in stats.nodes]
@@ -143,7 +144,7 @@ def detect_communities(stats, qq_to_name: Dict[str, str]) -> None:
                 continue
 
             label_weights = defaultdict(float)
-            for neighbor in adj_list[node]:
+            for neighbor in sorted(adj_list[node]):
                 label_weights[labels[neighbor]] += edge_weights.get((node, neighbor), 1)
 
             if not label_weights:

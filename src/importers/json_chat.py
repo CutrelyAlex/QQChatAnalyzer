@@ -95,7 +95,7 @@ def _decode(row, participants, issues, tz):
             continue
         code = ELEMENTS.get(tag)
         if code is None:
-            issues["无法识别的消息元素"] += 1
+            issues[f"无法识别的消息元素 {tag or 'unknown'}"] += 1
             continue
         counts[code] = counts.get(code, 0) + 1
         if tag == "text":
