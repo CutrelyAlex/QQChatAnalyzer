@@ -87,10 +87,15 @@ class NetworkAnalyzer:
 
         # Every message can be visited as the first message and as many as 50
         # times as a follow-up. Parse each usable timestamp once per analysis.
-        parsed_times = [
-            None if msg.get('is_system') or msg.get('is_recalled') else self._parse_time(msg.get('time', ''))
-            for msg in self.messages
-        ]
+        parsed_times = []
+        for msg in self.messages:
+            if msg.get('is_system') or msg.get('is_recalled'):
+                parsed_times.append(None)
+            elif '_parsed_time' in msg:
+                value = msg['_parsed_time']
+                parsed_times.append(value if isinstance(value, datetime) else None)
+            else:
+                parsed_times.append(self._parse_time(msg.get('time', '')))
 
         for index, msg1 in enumerate(self.messages):
             if msg1.get('is_system') or msg1.get('is_recalled'):

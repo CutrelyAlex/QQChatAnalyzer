@@ -3,6 +3,7 @@
 """
 
 from collections import defaultdict
+from datetime import datetime, timezone
 from typing import Dict, List, Any
 
 from src.chat_import.enums import ElementType
@@ -262,6 +263,24 @@ class GroupAnalyzer:
                 is_recall=is_recall,
             )
 
+            # Imported messages already carry the canonical epoch timestamp.
+            # Reconstruct it once here instead of reparsing the display string
+            # whenever group statistics are calculated.
+            try:
+                parsed_time = msg.get('_parsed_time')
+                if isinstance(parsed_time, datetime):
+                    line_data.parsed_time = parsed_time
+                else:
+                    timestamp_ms = int(msg.get('timestamp_ms') or 0)
+                    if timestamp_ms and msg.get('_time_uses_utc'):
+                        line_data.parsed_time = datetime.fromtimestamp(
+                            timestamp_ms / 1000, tz=timezone.utc
+                        ).replace(tzinfo=None)
+                    elif timestamp_ms:
+                        line_data.parsed_time = datetime.fromtimestamp(timestamp_ms / 1000)
+            except (OverflowError, OSError, TypeError, ValueError):
+                line_data.parsed_time = None
+
             # 附加结构化信息（LineData 是轻量容器；动态扩展字段即可）
             line_data.is_system = is_system
             line_data.message_type = str(msg.get('message_type') or line_data.get_message_type() or 'unknown')
@@ -288,10 +307,10 @@ class GroupAnalyzer:
             return self.stats
 
         # 预解析所有时间戳
-        parsed_times = []
-        for line_data in self.lines_data:
-            dt = parse_timestamp(line_data.timepat)
-            parsed_times.append(dt)
+        parsed_times = [
+            line_data.parsed_time or parse_timestamp(line_data.timepat)
+            for line_data in self.lines_data
+        ]
         
         # 单次遍历，收集所有统计数据
         self._analyze_all_in_one_pass(parsed_times)

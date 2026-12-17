@@ -57,14 +57,22 @@ def format_time_from_ts_ms(ts_ms: int, *, use_utc: bool = False) -> str:
     - JSON：timestamp epoch 以 UTC 计算；展示也用 UTC（wysiwyg 模式）
     - TXT：保持旧语义（本地时间）。
     """
+    parsed_time = datetime_from_ts_ms(ts_ms, use_utc=use_utc)
+    return parsed_time.strftime('%Y-%m-%d %H:%M:%S') if parsed_time else ''
+
+
+def datetime_from_ts_ms(ts_ms: int, *, use_utc: bool = False) -> datetime | None:
+    """把 epoch 毫秒转成兼容旧时间字符串的无时区时间。"""
     try:
         if not ts_ms:
-            return ''
+            return None
         if use_utc:
-            return datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
-        return datetime.fromtimestamp(ts_ms / 1000).strftime('%Y-%m-%d %H:%M:%S')
-    except Exception:
-        return ''
+            value = datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc)
+            return value.replace(tzinfo=None, microsecond=0)
+        value = datetime.fromtimestamp(ts_ms / 1000)
+        return value.replace(microsecond=0)
+    except (OverflowError, OSError, TypeError, ValueError):
+        return None
 
 
 def parse_bool_query(value: str | None, *, default: bool = False) -> bool:
@@ -128,7 +136,8 @@ def _adapt_messages(conv: Conversation, *, use_utc_time: bool) -> list[dict[str,
 
     messages = []
     for m in conv.messages:
-        time_str = format_time_from_ts_ms(m.timestamp_ms, use_utc=use_utc_time)
+        parsed_time = datetime_from_ts_ms(m.timestamp_ms, use_utc=use_utc_time)
+        time_str = parsed_time.strftime('%Y-%m-%d %H:%M:%S') if parsed_time else ''
 
         qq = m.sender_participant_id or 'system'
         sender = m.sender_name or pid_to_name.get(qq, qq) or ('系统' if qq == 'system' else qq)
@@ -165,6 +174,7 @@ def _adapt_messages(conv: Conversation, *, use_utc_time: bool) -> list[dict[str,
 
             # structured meta
             'timestamp_ms': int(m.timestamp_ms or 0),
+            '_parsed_time': parsed_time,
             'message_id': str(m.message_id) if m.message_id is not None else None,
             'is_system': bool(m.is_system),
             'is_recalled': bool(m.is_recalled),

@@ -64,6 +64,29 @@ def test_filtered_conversation_and_rows_agree(client):
     assert result["diff"]["fields"]["total_messages"]["delta"] == -2
 
 
+def test_group_analysis_uses_imported_timestamps_without_reparsing(client, monkeypatch):
+    from src.group_analyzer import GroupAnalyzer
+    import src.group_analyzer as group_module
+
+    # The JSON display mode uses UTC clock fields. On a non-UTC host, reparsing
+    # the formatted value as local time would shift the weekday or hour.
+    monkeypatch.setattr(Config, "JSON_TIMESTAMP_MODE", "wysiwyg")
+    source = load_chat_file("texts/demo.json")
+    messages = loader._adapt_messages(source.conversation, use_utc_time=True)
+    assert messages[0]["_parsed_time"].strftime("%Y-%m-%d %H:%M:%S") == messages[0]["time"]
+
+    analyzer = GroupAnalyzer()
+    analyzer.load_messages(messages)
+
+    def fail_timestamp_parse(_value):
+        pytest.fail("已导入的时间戳又被解析为字符串")
+
+    monkeypatch.setattr(group_module, "parse_timestamp", fail_timestamp_parse)
+    stats = analyzer.analyze()
+    assert stats.weekday_totals[1]["count"] == 6
+    assert stats.hourly_top_users[22]["count"] == 2
+
+
 def test_txt_filter_without_message_ids(client):
     Path("texts/withdrawn.txt").write_text(
         "2025-01-08 10:10:10 甲(11111)\n撤回了一条消息\n", encoding="utf-8",

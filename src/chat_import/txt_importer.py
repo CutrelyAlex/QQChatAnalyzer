@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
 from .core import participant_id_from_uid_uin
@@ -47,6 +48,7 @@ class LineData:
     mentions: List[str]
     has_link: bool
     is_recall: bool
+    parsed_time: Optional[datetime] = None
 
     def get_date(self) -> str:
         return self.timepat.split(' ')[0] if self.timepat else ""
