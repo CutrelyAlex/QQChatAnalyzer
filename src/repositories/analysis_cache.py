@@ -81,9 +81,9 @@ def list_caches():
         if kind == "personal":
             label = f"{filename} - {content.get('qq') or '?'} ({content.get('nickname') or '未知'})"
         elif kind == "group":
-            label = f"{filename} (群体+网络分析)"
+            label = f"{filename} (群体分析)"
         else:
-            label = f"{filename} ({kind}分析)"
+            label = f"{filename} (网络分析)"
         entries.append({
             "id": path.stem, "type": kind, "filename": filename, "display_name": label,
             "qq": content.get("qq"), "nickname": content.get("nickname"),

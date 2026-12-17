@@ -1,6 +1,7 @@
 """边界受控的会话源文件仓储和最近使用内存缓存。"""
 
 from collections import OrderedDict
+import os
 from pathlib import Path, PureWindowsPath
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -85,7 +86,7 @@ def _remember(path, version, conversation):
 
 
 def import_chat(filename, stream) -> None:
-    """在独立目录校验原始文件，原子创建同名链接，绝不覆盖已有文件。"""
+    """在独立目录校验原始文件，原子发布文件，绝不覆盖已有文件。"""
     if (not filename or PureWindowsPath(filename).name != filename
             or any(c in filename for c in '<>:"/\\|?*') or any(ord(c) < 32 for c in filename)
             or filename.partition(".")[0].upper() in {"CON", "PRN", "AUX", "NUL",
@@ -111,7 +112,11 @@ def import_chat(filename, stream) -> None:
         if not chat.messages:
             raise ValueError("未发现聊天消息，请检查导出格式")
         with _FILE_LOCKS[hash(path) % len(_FILE_LOCKS)]:
-            path.hardlink_to(candidate)
+            if os.name == "nt":
+                # Windows rename 拒绝覆盖，兼容不支持硬链接的文件系统。
+                candidate.rename(path)
+            else:
+                path.hardlink_to(candidate)
             _remember(path, source_version(path), chat)
 
 

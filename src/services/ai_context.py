@@ -83,6 +83,8 @@ def prepare_ai_summary_context(data: dict) -> dict:
     summary_type, filename, cached_data = load_ai_cached_data(data)
     summary_type = normalize_ai_summary_type(summary_type)
 
+    if any(data.get(k) for k in ("cache_id", "group_cache_id", "network_cache_id")) and not cached_data:
+        raise ValueError("保存的分析不存在或不匹配，请重新选择")
     if not filename and cached_data is None:
         raise ValueError('未指定文件或缓存')
 
