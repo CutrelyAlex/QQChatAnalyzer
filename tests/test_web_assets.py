@@ -42,10 +42,10 @@ def test_home_static_assets(client):
     assert {
         "/static/vendor/chart.umd.js", "/static/vendor/vis-network.min.js",
         "/static/img/mark.svg", "/static/img/library.svg", "/static/css/analysis.css", "/static/css/topics.css",
-        "/static/js/app.js", "/static/js/graph.js", "/static/js/summary.js", "/static/js/topics.js",
+        "/static/js/app.js", "/static/js/graph.js", "/static/js/reports.js", "/static/js/topics.js",
     } <= loaded.keys()
-    summary = loaded["/static/js/summary.js"]
-    assert "temperature" not in summary and "top_p" not in summary
+    reports = loaded["/static/js/reports.js"]
+    assert "report-tasks" in reports and "temperature" not in reports and "top_p" not in reports
 
 
 def test_module_syntax(client):

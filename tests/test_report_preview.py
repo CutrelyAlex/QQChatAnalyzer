@@ -4,6 +4,8 @@
 def test_group_year_cards_preview(client):
     response = client.get("/report-preview")
     assert response.status_code == 200
+    assert "network-layout" in response.get_data(as_text=True)
+    assert "MSG" not in response.get_data(as_text=True)
     assert response.mimetype == "text/html"
     html = response.get_data(as_text=True)
     for text in (
@@ -11,6 +13,7 @@ def test_group_year_cards_preview(client):
         "人际关系与网络", "小圈子观察", "热词云 Top 15", "24 小时活跃节奏",
         "年度大事记", "热词兴衰", "查看纯数据版", "打印 / 另存 PDF",
         "touchend", "ArrowRight", "@keyframes enter", "prefers-reduced-motion",
+        "network-view-toggle", "network-label-toggle", "network-graph", "cover-network",
     ):
         assert text in html
     assert 'src="https://' not in html and 'href="https://' not in html
@@ -34,6 +37,7 @@ def test_persistent_offline_annual_report_task(client):
     assert result["status"] == "complete", result
     assert result["report"]["filename"] == "测试群"
     assert result["report"]["has_ai"] is False
+    assert result["report"]["network"]["schema"] == 2
     assert result["events"]
     preview = client.get(f"/api/report-tasks/{task_id}/preview")
     assert preview.status_code == 200

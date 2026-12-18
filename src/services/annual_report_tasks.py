@@ -15,6 +15,7 @@ from threading import Lock
 
 from src.config import Config
 from src.repositories.conversation_repository import get_conversation, safe_chat_path
+from src.services.report_network import report_network
 
 
 logger = logging.getLogger(__name__)
@@ -188,10 +189,52 @@ def get_task(task_id, after=0):
         events = db.execute("SELECT * FROM report_task_events WHERE task_id=? AND seq>? ORDER BY seq LIMIT 500",
                             (task_id, after)).fetchall()
     result = _task_dict(row, include_report=True)
+    if result["status"] == "complete" and result["report"]:
+        try:
+            _ensure_report_network(result)
+        except Exception:
+            logger.warning("Could not backfill relationship graph for task %s", task_id, exc_info=True)
     result["events"] = [{"seq": item["seq"], "type": item["type"],
                           "data": json.loads(item["data_json"]), "created_at": item["created_at"]}
                          for item in events]
     return result
+
+
+def _report_period(messages):
+    if not messages:
+        return "无可用消息"
+    first = min(m.parsed_time for m in messages)
+    last = max(m.parsed_time for m in messages)
+    return f"{first:%Y.%m.%d} — {last:%Y.%m.%d}"
+
+
+def _report_network_stats(chat):
+    from src.services import analysis
+
+    return analysis.network(chat, options=analysis.NetworkOptions(max_nodes=100, max_edges=300))
+
+
+def _ensure_report_network(task):
+    """旧报告只补本地关系快照。原文件暂不可用时保留原记录，允许日后重试。"""
+    report = task["report"]
+    if (report.get("network") or {}).get("schema") == 2:
+        return
+    try:
+        chat = get_conversation(task["filename"])
+    except (OSError, ValueError):
+        report["network"] = {"available": False, "backfill": "source_unavailable"}
+        return
+    if (report.get("source_filename") != chat.conversation_id
+            or report.get("sample_count") != len(chat.messages)
+            or report.get("period") != _report_period(chat.messages)
+            or report.get("group_number") != str(chat.title or "未知")):
+        report["network"] = {"available": False, "backfill": "source_mismatch"}
+        return
+
+    report["network"] = report_network(_report_network_stats(chat))
+    with _db_lock, _connect() as db:
+        db.execute("UPDATE report_tasks SET report_json=? WHERE id=? AND status='complete'",
+                   (json.dumps(report, ensure_ascii=False), task["id"]))
 
 
 def _task_dict(row, *, include_report):
@@ -218,7 +261,7 @@ def _run_task(task_id, request_data):
         group_stats = analysis.group(chat)
         _event(task_id, "thinking", {"phase": "network", "title": "计算关系网络",
                "text": "正在汇总社交中心、关系连接和小圈子结构。", "state": "running"}, progress=18)
-        network_stats = analysis.network(chat, options=analysis.NetworkOptions(max_nodes=100, max_edges=300))
+        network_stats = _report_network_stats(chat)
         _event(task_id, "thinking", {"phase": "local", "title": "生成统计图表数据",
                "text": "发言排行、热词、活跃时段与热词趋势由本地数据计算。", "state": "done"}, progress=34)
         report = build_report(chat, group_stats, network_stats, request_data["group_name"],
@@ -433,10 +476,7 @@ def _normalize_ai_fields(fields, modules):
 def build_report(chat, group_stats, network_stats, group_name, modules, ai_fields=None):
     """Merge local metrics and optional structured AI fields into template data."""
     messages = chat.messages
-    valid_times = [message.parsed_time for message in messages]
-    first = min(valid_times).date() if valid_times else None
-    last = max(valid_times).date() if valid_times else None
-    period = f"{first:%Y.%m.%d} — {last:%Y.%m.%d}" if first and last else "无可用消息"
+    period = _report_period(messages)
     participants = {p.participant_id: p.display_name for p in chat.participants}
     speakers = sorted(group_stats.get("member_message_count", {}).items(),
                       key=lambda item: item[1].get("count", 0), reverse=True)[:5]
@@ -444,14 +484,7 @@ def build_report(chat, group_stats, network_stats, group_name, modules, ai_field
                      "count": f"{int(item.get('count', 0)):,}"} for pid, item in speakers]
     peak_hour = group_stats.get("peak_hour")
     peak_text = f"{int(peak_hour):02d}:00" if peak_hour is not None else "—"
-    nodes = network_stats.get("total_nodes", 0)
-    edges = network_stats.get("total_edges", 0)
-    center_data = network_stats.get("most_popular_user") or {}
-    center_name = center_data.get("name") or (speaker_rows[0]["name"] if speaker_rows else "暂无")
-    centrality = center_data.get("centrality", center_data.get("degree", 0))
-    network = {"center": center_name, "centrality": f"{float(centrality):.0%}",
-        "connections": f"{edges:,}", "communities": len(network_stats.get("communities", [])),
-        "leaders": [row.get("name", "") for row in network_stats.get("key_connectors", [])[:3]]}
+    network = report_network(network_stats)
     hourly = [sum((group_stats.get("heatmap") or {}).get(d * 24 + h, 0) for d in range(7)) for h in range(24)]
     active_hours = [f"{i:02d}:00" for i, count in enumerate(hourly) if count >= max(hourly, default=0) * .75]
     words = group_stats.get("hot_words", [])[:15]
@@ -482,10 +515,10 @@ def build_report(chat, group_stats, network_stats, group_name, modules, ai_field
         "show_trends": bool(modules.get("trends")), "archive": archive,
         "ai_fields": ai_fields if ai_fields else None,
         "metrics": [
-            {"icon": "💬", "label": "消息总量", "value": f"{len(messages):,}", "hint": "条聊天样本"},
-            {"icon": "👥", "label": "活跃成员", "value": f"{group_stats.get('total_members', 0):,}", "hint": "位发言成员"},
-            {"icon": "🕸️", "label": "关系连接", "value": f"{edges:,}", "hint": "组成员边"},
-            {"icon": "🌙", "label": "聊天高峰", "value": peak_text, "hint": "消息最集中的小时"},
+            {"icon": "MSG", "label": "消息总量", "value": f"{len(messages):,}", "hint": "条聊天样本"},
+            {"icon": "PEOPLE", "label": "活跃成员", "value": f"{group_stats.get('total_members', 0):,}", "hint": "位发言成员"},
+            {"icon": "LINK", "label": "关系连接", "value": f"{network['original_connections']:,}", "hint": "组成员互动"},
+            {"icon": "TIME", "label": "聊天高峰", "value": peak_text, "hint": "消息最集中的小时"},
         ],
         "speakers": speaker_rows, "awards": ai_fields.get("awards", []), "portraits": portraits,
         "interactions": interactions, "network": network, "circles": circles,
