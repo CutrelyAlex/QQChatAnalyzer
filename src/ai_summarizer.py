@@ -585,7 +585,6 @@ class AISummarizer:
             total_edges = network_stats.get('total_edges', 0)
             density = network_stats.get('network_density', 0)
             avg_clustering = network_stats.get('average_clustering', 0)
-            communities = network_stats.get('communities', [])
             most_popular = network_stats.get('most_popular_user', {})
             most_active_pair = network_stats.get('most_active_pair', {})
             key_connectors = network_stats.get('key_connectors', [])
@@ -595,7 +594,7 @@ class AISummarizer:
             if most_popular:
                 popular_info = f"{most_popular.get('name', most_popular.get('qq', '?'))} (中心度: {most_popular.get('centrality', 0)*100:.1f}%)"
             
-            # 最佳CP
+            # 互动最多的成员组合
             pair_info = "无"
             if most_active_pair:
                 name1 = most_active_pair.get('name1') or (most_active_pair.get('pair', ['?', '?'])[0])
@@ -607,9 +606,6 @@ class AISummarizer:
             for c in key_connectors[:3]:
                 if isinstance(c, dict):
                     connectors_info.append(f"{c.get('name', c.get('qq', '?'))}")
-            
-            # 社区信息
-            community_info = f"{len(communities)} 个聚类圈" if communities else "暂无明显聚类圈"
             
             prompt += f"""
 ## 社交网络分析
@@ -624,8 +620,6 @@ class AISummarizer:
 {pair_info}
 ### 可能的关键连接者
 {', '.join(connectors_info) if connectors_info else '暂无明显桥梁人物'}
-### 聚类分析
-{community_info}
 """
         if chat_sample:
             # 显示采样的聊天记录

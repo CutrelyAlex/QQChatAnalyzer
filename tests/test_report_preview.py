@@ -10,13 +10,23 @@ def test_group_year_cards_preview(client):
     html = response.get_data(as_text=True)
     for text in (
         "周末摸鱼研究所", "群聊档案", "年度 MVP", "性格画像", "互动榜",
-        "人际关系与网络", "小圈子观察", "热词云 Top 15", "24 小时活跃节奏",
+        "人际关系与网络", "热词云 Top 15", "24 小时活跃节奏",
         "年度大事记", "热词兴衰", "查看纯数据版", "打印 / 另存 PDF",
         "touchend", "ArrowRight", "@keyframes enter", "prefers-reduced-motion",
         "network-view-toggle", "network-label-toggle", "network-graph", "cover-network",
     ):
         assert text in html
+    assert "小圈子观察" not in html
     assert 'src="https://' not in html and 'href="https://' not in html
+
+
+def test_annual_report_has_no_small_circle_module(client):
+    from src.services.annual_report_tasks import _tool_schema
+
+    script = client.get("/static/js/reports.js").get_data(as_text=True)
+    schema = _tool_schema({"interactions": True, "events": True, "trends": True, "circles": True})
+    assert 'data-module="circles"' not in script
+    assert "circles" not in schema["properties"]
 
 
 def test_persistent_offline_annual_report_task(client):

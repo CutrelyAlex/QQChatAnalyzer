@@ -49,7 +49,6 @@ export async function reports({root,api,go,params,chat,signal}) {
             <div><h3>AI 可选模块</h3><p class="muted">点选需要加入报告的模块，可随时切换。</p></div>
             <div class="module-grid">
               <button type="button" class="module-toggle selected" data-module="interactions" aria-pressed="true">${icon('network')}<span><strong>互动榜</strong><small>群友组合与互动关系</small></span><b>已启用</b></button>
-              <button type="button" class="module-toggle selected" data-module="circles" aria-pressed="true">${icon('group')}<span><strong>小圈子</strong><small>常见群内互动圈</small></span><b>已启用</b></button>
               <button type="button" class="module-toggle selected" data-module="events" aria-pressed="true">${icon('time')}<span><strong>年度大事记</strong><small>有依据的年度节点</small></span><b>已启用</b></button>
               <button type="button" class="module-toggle selected" data-module="trends" aria-pressed="true">${icon('trends')}<span><strong>热词兴衰</strong><small>升温与降温词汇</small></span><b>已启用</b></button>
             </div>
@@ -96,7 +95,7 @@ export async function reports({root,api,go,params,chat,signal}) {
   const memberSearch=root.querySelector('#member-search'), memberList=root.querySelector('#member-list')
   const memberSelections=root.querySelector('#member-selections')
   const includedCount=root.querySelector('#included-count'), excludedCount=root.querySelector('#excluded-count')
-  const included=new Map(), excluded=new Map(), modules={interactions:true,circles:true,events:true,trends:true}
+  const included=new Map(), excluded=new Map(), modules={interactions:true,events:true,trends:true}
   let aiEnabled=Boolean(aiStatus.available), members=[], memberFile='', estimate=null, estimateFile=''
   let estimateRequest=0, wizardStep=1, currentTask=null, expandedTaskId='', cursor=0, timer=null, creatingTask=false
 

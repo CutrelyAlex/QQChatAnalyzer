@@ -6,7 +6,7 @@ def sample_report():
         "filename": "周末摸鱼研究所", "group_number": "482731905",
         "period": "2026.01.01 — 2026.12.18", "sample_count": 284391,
         "member_count": 68, "active_days": 342, "has_ai": True,
-        "show_interactions": True, "show_circles": True, "show_events": True, "show_trends": True,
+        "show_interactions": True, "show_events": True, "show_trends": True,
         "archive": {
             "vibe": "把日常聊成连续剧，热闹时接梗，安静时也有人在。",
             "summary": "这一年，大家用分享、玩笑和及时回应，把一个普通群聊慢慢过成了熟悉的线上客厅。",
@@ -62,10 +62,6 @@ def sample_report():
                     "highlights": [{"label": "互动核心", "index": 0, "members": ["林间晚风"], "detail": "连接 4 位成员"},
                                    {"label": "跨圈连接", "index": 2, "members": ["阿序"], "detail": "把两个交流圈连在一起"},
                                    {"label": "最强搭档", "index": 0, "members": ["林间晚风", "小岛"], "detail": "互动权重最高"}]},
-        "circles": [
-            {"name": "夜猫子频道", "members": "林间晚风、小岛、今天也早睡、阿序", "keywords": ["晚间", "日常", "接梗"], "mood": "松弛热闹"},
-            {"name": "周末出发组", "members": "一颗橘子、小岛、柚子汽水", "keywords": ["周末", "出行", "探店"], "mood": "轻快好奇"},
-        ],
         "hotwords": [
             {"word": "周末", "count": "4,280", "size": 2.6}, {"word": "晚饭", "count": "3,915", "size": 2.45},
             {"word": "哈哈哈", "count": "3,602", "size": 2.35}, {"word": "推荐", "count": "2,944", "size": 2.1},

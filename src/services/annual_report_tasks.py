@@ -135,7 +135,7 @@ def create_task(data):
         "max_tokens": max_tokens,
         "context_budget": context_budget,
         "modules": {key: _bool(options.get(key), default) for key, default in (
-            ("interactions", True), ("circles", True), ("events", True), ("trends", True))},
+            ("interactions", True), ("events", True), ("trends", True))},
         "portrait_include": _string_list(data.get("portrait_include"), "指定成员"),
         "portrait_exclude": _string_list(data.get("portrait_exclude"), "排除成员"),
     }
@@ -260,7 +260,7 @@ def _run_task(task_id, request_data):
 
         group_stats = analysis.group(chat)
         _event(task_id, "thinking", {"phase": "network", "title": "计算关系网络",
-               "text": "正在汇总社交中心、关系连接和小圈子结构。", "state": "running"}, progress=18)
+               "text": "正在汇总社交中心与成员关系连接。", "state": "running"}, progress=18)
         network_stats = _report_network_stats(chat)
         _event(task_id, "thinking", {"phase": "local", "title": "生成统计图表数据",
                "text": "发言排行、热词、活跃时段与热词趋势由本地数据计算。", "state": "done"}, progress=34)
@@ -325,11 +325,6 @@ def _build_ai_messages(chat, group_stats, network_stats, request_data, sample):
         selected_ids = {item["id"] for item in selected}
         candidates = selected + [item for item in candidates if item["id"] not in selected_ids][:max(0, 15-len(selected))]
     candidates = candidates[:50]
-    communities = []
-    for group in network_stats.get("communities", [])[:12]:
-        names = [participant_by_id[i].display_name for i in group if i in participant_by_id]
-        if len(names) >= 3:
-            communities.append(names[:10])
     network = {key: network_stats.get(key) for key in
                ("total_nodes", "total_edges", "network_density", "average_clustering",
                 "most_popular_user", "most_active_pair", "key_connectors")}
@@ -351,7 +346,6 @@ def _build_ai_messages(chat, group_stats, network_stats, request_data, sample):
             ("total_messages", "total_members", "daily_average", "peak_hour", "peak_hours", "reply_messages",
              "mention_messages", "media_messages", "monthly_trend", "hot_words", "weekday_totals")},
         "本地关系统计": network,
-        "本地关系小圈子候选": communities,
         "画像候选成员": candidates,
         "指定画像成员": [participant_by_id[i].display_name if i in participant_by_id else i
                        for i in request_data["portrait_include"]],
@@ -390,12 +384,6 @@ def _tool_schema(modules):
             "properties": {"people": {"type": "array", "minItems": 2, "maxItems": 4, "items": _text(40)},
                            "reason": _text(150)}, "required": ["people", "reason"], "additionalProperties": False}}
         required.append("interactions")
-    if modules.get("circles"):
-        props["circles"] = {"type": "array", "maxItems": 8, "items": {"type": "object", "properties": {
-            "name": _text(20), "members": {"type": "array", "minItems": 3, "maxItems": 10, "items": _text(40)},
-            "keywords": {"type": "array", "maxItems": 10, "items": _text(20)}, "mood": _text(25)},
-            "required": ["name", "members", "keywords", "mood"], "additionalProperties": False}}
-        required.append("circles")
     if modules.get("events"):
         props["events"] = {"type": "array", "maxItems": 12, "items": {"type": "object", "properties": {
             "time": _text(30), "event": _text(120), "reaction": _text(100)},
@@ -466,7 +454,6 @@ def _normalize_ai_fields(fields, modules):
     fields["portraits"] = fields["portraits"][:15]
     fields["archive"]["energy"] = int(fields["archive"]["energy"])
     fields["interactions"] = fields.get("interactions", [])[:10] if modules.get("interactions") else []
-    fields["circles"] = fields.get("circles", [])[:8] if modules.get("circles") else []
     fields["events"] = fields.get("events", [])[:12] if modules.get("events") else []
     if not modules.get("events"):
         fields["event_summary"] = ""
@@ -494,9 +481,6 @@ def build_report(chat, group_stats, network_stats, group_name, modules, ai_field
         "energy_comment": "", "style_title": "", "style_reason": ""})
     interactions = [{"people": " · ".join(item.get("people", [])), "reason": item.get("reason", "")}
                     for item in ai_fields.get("interactions", [])]
-    circles = [{"name": item.get("name", "小圈子"), "members": "、".join(item.get("members", [])),
-                "keywords": item.get("keywords", []), "mood": item.get("mood", "")}
-               for item in ai_fields.get("circles", [])]
     portraits = []
     for person in ai_fields.get("portraits", []):
         achievement = person.get("achievement", {})
@@ -511,7 +495,7 @@ def build_report(chat, group_stats, network_stats, group_name, modules, ai_field
         "period": period, "sample_count": len(messages), "member_count": group_stats.get("total_members", 0),
         "active_days": len(group_stats.get("daily_trend", {})),
         "has_ai": bool(ai_fields), "show_interactions": bool(modules.get("interactions")),
-        "show_circles": bool(modules.get("circles")), "show_events": bool(modules.get("events")),
+        "show_events": bool(modules.get("events")),
         "show_trends": bool(modules.get("trends")), "archive": archive,
         "ai_fields": ai_fields if ai_fields else None,
         "metrics": [
@@ -521,7 +505,7 @@ def build_report(chat, group_stats, network_stats, group_name, modules, ai_field
             {"icon": "TIME", "label": "聊天高峰", "value": peak_text, "hint": "消息最集中的小时"},
         ],
         "speakers": speaker_rows, "awards": ai_fields.get("awards", []), "portraits": portraits,
-        "interactions": interactions, "network": network, "circles": circles,
+        "interactions": interactions, "network": network,
         "hotwords": [{**row, "size": 1 + round(int(row["count"].replace(",", "")) / max_word * 1.6, 2)}
                      for row in hotword_rows],
         "hourly": hourly, "active_hours": "、".join(active_hours[:4]) if active_hours else "暂无明显高峰",
